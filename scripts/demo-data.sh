@@ -74,12 +74,21 @@ D1=$(reg "D1-已关闭·消防栓门损坏" 2 "$R1_ID")
 act "$T1" "$D1" accept; act "$T1" "$D1" submit "已更换门锁"; act "$TI" "$D1" approve "整改到位"; echo "已关闭   id=${D1} (验证通过关闭)"
 D2=$(reg "D2-直接关单·重复登记" 1 "$R1_ID"); act "$TI" "$D2" close "与既有问题重复，直接关单";  echo "已关闭   id=$D2 (检查人直接关单)"
 
+# 造超期数据：必须回溯整条时间链（规则见 docs/test-data-rules.md）
+# 不变量 deadline > create_time：3 天前创建登记/接收、昨天截止 → 已超期 1 天且时间线自洽
 if command -v sqlite3 > /dev/null && [ -f "$DB" ]; then
   YESTERDAY=$(date -v-1d +%F 2>/dev/null || date -d "-1 day" +%F)
-  sqlite3 "$DB" "UPDATE issue SET deadline='$YESTERDAY 12:00:00' WHERE id=$B2;"
-  echo "B2 截止日期已置为 ${YESTERDAY}（列表超期红标）"
+  D3AGO=$(date -v-3d +%F 2>/dev/null || date -d "-3 day" +%F)
+  sqlite3 "$DB" "UPDATE issue SET create_time='$D3AGO 09:00:00', update_time='$D3AGO 10:30:00', deadline='$YESTERDAY 12:00:00' WHERE id=$B2;
+                UPDATE issue_log SET create_time='$D3AGO 09:00:00' WHERE issue_id=$B2 AND action=1;
+                UPDATE issue_log SET create_time='$D3AGO 10:30:00' WHERE issue_id=$B2 AND action=2;"
+  echo "B2 已回溯为：${D3AGO} 09:00 创建 → ${YESTERDAY} 12:00 截止（超期约 1 天，时间线自洽）"
+  # 自检：不允许 deadline <= create_time 的脏数据
+  DIRTY=$(sqlite3 "$DB" "SELECT COUNT(*) FROM issue WHERE deadline <= create_time;")
+  [ "$DIRTY" = "0" ] || die "生成数据含脏数据（deadline<=create_time）${DIRTY} 条，检查造数规则"
+  echo "自检通过：无 截止时间<=创建时间 的数据"
 else
-  echo "提示：未找到 $DB 或无 sqlite3，B2 明天起自然超期"
+  echo "提示：未找到 $DB 或无 sqlite3，跳过超期造数与自检（规则见 docs/test-data-rules.md）"
 fi
 
 echo
