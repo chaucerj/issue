@@ -1,0 +1,110 @@
+<!-- OPENSPEC:START -->
+# OpenSpec Instructions
+
+These instructions are for AI assistants working in this project.
+
+Always open `@/openspec/AGENTS.md` when the request:
+- Mentions planning or proposals (words like proposal, spec, change, plan)
+- Introduces new capabilities, breaking changes, architecture shifts, or big performance/security work
+- Sounds ambiguous and you need the authoritative spec before coding
+
+Use `@/openspec/AGENTS.md` to learn:
+- How to create and apply change proposals
+- Spec format and conventions
+- Project structure and guidelines
+
+Keep this managed block so 'openspec update' can refresh the instructions.
+
+<!-- OPENSPEC:END -->
+
+# CLAUDE.md
+
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+## 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+## 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+## 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+## 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+## Architecture (pinned)
+
+- 包根 `com.issueloop`；分层：`controller → service(+impl) → mapper`，依赖只许向下；
+  Controller 只做协议适配，不注 Mapper、不写业务分支、不开事务。
+- 多表写 / 状态变更一律进 `XxxServiceImpl`，方法必带
+  `@Transactional(rollbackFor = Exception.class)`。
+- 响应信封 `Result<T>{code,message,data}`；业务异常统一抛 `BusinessException(ErrorCode)`，
+  由 `@RestControllerAdvice` 全局处理。错误码分段：10xxx 系统 / 20xxx 认证权限 / 30xxx 业务。
+- 命名：Entity 裸名词；DTO 后缀 `DTO`；Mapper `extends BaseMapper`；表名单数 snake_case，
+  列 snake_case 驼峰映射；新建 SQL 进 `schema.sql`。
+- ★ 状态/类型列一律 INTEGER（status/severity/role/action），实体字段 `Integer`，
+  配 `enums` 包 Style-1 int 枚举（`code + desc + fromCode`）互转；JSON 只回 int code。
+- 审计列 `create_time` / `modify_time`，TEXT `'yyyy-MM-dd HH:mm:ss'`，由
+  `MetaObjectHandler` 统一填充；**禁止用 DB 默认值**（SQLite `CURRENT_TIMESTAMP` 是 UTC）。
+- 布尔用 BOOLEAN；本系统无金额字段。日期（deadline）TEXT `'yyyy-MM-dd'`。
+- 时区全局 `Asia/Shanghai`（JVM `-Duser.timezone` + 容器 `TZ`）。
+- 鉴权 Sa-Token（sa-token-spring-boot4-starter ≥1.45.0）：`sa-token.token-name=Authorization`、
+  `token-prefix=Bearer`、`timeout=86400`、不读写 Cookie；`SaInterceptor` 拦 `/api/**`
+  （放行 `/api/auth/login`）；角色来源 = `StpInterfaceImpl` 查 sys_user.role（实时）；
+  `NotLoginException`→HTTP 401（code 20001）、`NotRoleException`→HTTP 403（code 20002），
+  均由全局异常处理器映射。
+- 密码哈希 jbcrypt（`BCrypt.hashpw/checkpw`，强度 10）；绝不日志打印密码/token。
+- 身份在协议层解析（`StpUtil.getLoginIdAsLong()`），Service 接收显式 `operatorId` 参数。
+- 时间格式统一 `LocalDateTime`/`LocalDate`，超期 SQL 表达式：
+  `deadline < date('now','localtime') AND status <> 4`。

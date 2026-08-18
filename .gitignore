@@ -1,0 +1,17 @@
+# build artifacts
+server/target/
+web/dist/
+web/node_modules/
+
+# runtime data (SQLite + uploads)
+data/
+
+# ide / os
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# logs & local env
+*.log
+.env
