@@ -63,8 +63,9 @@ public class IssueServiceImpl implements IssueService {
     public IssueListDTO create(Long operatorId, CreateIssueRequest request) {
         User inspector = requireUser(operatorId);
         User assignee = requireRectifier(request.getAssigneeId());
-        if (request.getDeadline().isBefore(LocalDateTime.now())) {
-            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间不能早于当前时间");
+        if (!request.getDeadline().isAfter(LocalDateTime.now())) {
+            // 不变量：截止时间 > 创建时间（严格大于，等于也不行）
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间必须晚于当前时间（创建时间）");
         }
 
         Issue issue = new Issue();
@@ -213,8 +214,9 @@ public class IssueServiceImpl implements IssueService {
         if (issue.getStatus() == IssueStatus.CLOSED.getCode()) {
             throw new BusinessException(ErrorCode.INVALID_TRANSITION, "已关闭的问题不可编辑");
         }
-        if (request.getDeadline().isBefore(LocalDateTime.now())) {
-            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间不能早于当前时间");
+        if (!request.getDeadline().isAfter(LocalDateTime.now())) {
+            // 不变量：截止时间 > 创建时间（now > createTime，故严格晚于 now 即必然晚于创建时间）
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间必须晚于当前时间");
         }
 
         String changes = describeChanges(issue, request);

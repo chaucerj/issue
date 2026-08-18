@@ -32,5 +32,6 @@ public class CreateIssueRequest {
     private Long assigneeId;
 
     @NotNull(message = "整改截止日期必选")
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime deadline;
 }

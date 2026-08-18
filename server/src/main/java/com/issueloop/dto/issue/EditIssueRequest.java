@@ -24,5 +24,6 @@ public class EditIssueRequest {
     private Integer severity;
 
     @NotNull(message = "整改截止日期必填")
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime deadline;
 }

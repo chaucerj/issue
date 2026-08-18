@@ -13,7 +13,7 @@
         </el-radio-group>
       </el-form-item>
       <el-form-item label="整改时限" prop="deadline">
-        <el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"
+        <el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
                         :disabled-date="disablePast" :default-time="defaultTime" style="width: 100%" />
       </el-form-item>
     </el-form>

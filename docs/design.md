@@ -79,7 +79,7 @@
   均由全局异常处理器映射。
 - 密码哈希 jbcrypt（`BCrypt.hashpw/checkpw`，强度 10）；绝不日志打印密码/token。
 - 身份在协议层解析（`StpUtil.getLoginIdAsLong()`），Service 接收显式 `operatorId` 参数。
-- 时间格式统一 `LocalDateTime`，超期判定（lambda）：`deadline < now AND status <> 4`，精确到秒（2026-08-18 修订：原按天粒度有 0 点/23:59:59 歧义）。
+- 时间格式统一 `LocalDateTime`，超期判定（lambda）：`deadline < now AND status <> 4`，精确到秒；超时窗口 = 截止时间之后、验收关闭之前（待验证也计超时）。不变量：截止时间严格大于创建时间（校验拒绝 `<= now`）；整改完成时间必然大于创建时间（状态机顺序保证）。
 ```
 
 ---
