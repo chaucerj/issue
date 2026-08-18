@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDate;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -193,5 +194,172 @@ class IssueFlowTest {
         issue.setAssigneeId(rectifier1Id);
         issue.setDeadline(deadline);
         issueMapper.insert(issue);
+    }
+
+    // ========== 3.2 状态机流转 ==========
+
+    private String tokenFor(String username) throws Exception {
+        String body = om.createObjectNode().put("username", username).put("password", "123456").toString();
+        return om.readTree(mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("data").get("token").asText();
+    }
+
+    /** 走登记 API 建一条指派给 rectifier1 的问题，返回 issueId */
+    private long newIssue(String title) throws Exception {
+        JsonNode resp = register(registerBody().put("title", title).put("deadline", LocalDate.now().plusDays(7).toString()));
+        return resp.get("data").get("id").asLong();
+    }
+
+    private JsonNode action(String token, long issueId, String verb, JsonNode body) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/issues/" + issueId + "/" + verb)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body == null ? "{}" : body.toString()))
+                .andExpect(status().isOk()).andReturn();
+        return om.readTree(result.getResponse().getContentAsString());
+    }
+
+    private JsonNode commentBody(String comment) {
+        return om.createObjectNode().put("comment", comment);
+    }
+
+    @Test
+    void fullLifecycleHappyPath() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("全链路_" + suffix);
+
+        assertEquals(2, action(t1, id, "accept", commentBody("已收到，开始整改")).get("data").get("status").asInt());
+        assertEquals(3, action(t1, id, "submit", commentBody("已清理完毕，附现场照片说明")).get("data").get("status").asInt());
+        JsonNode closed = action(ti, id, "approve", commentBody("验证通过"));
+        assertEquals(4, closed.get("data").get("status").asInt());
+        assertFalse(closed.get("data").get("overdue").asBoolean());
+
+        var logs = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
+                .eq(IssueLog::getIssueId, id).orderByAsc(IssueLog::getId));
+        assertEquals(4, logs.size());
+        int[] actions = logs.stream().mapToInt(IssueLog::getAction).toArray();
+        assertArrayEquals(new int[]{1, 2, 3, 4}, actions);
+        assertArrayEquals(new Integer[]{null, 1, 2, 3}, logs.stream().map(IssueLog::getFromStatus).toArray(Integer[]::new));
+        assertArrayEquals(new Integer[]{1, 2, 3, 4}, logs.stream().map(IssueLog::getToStatus).toArray(Integer[]::new));
+        // 操作人快照：登记/通过=检查人甲，接收/提交=整改人甲
+        assertEquals("检查人甲", logs.get(0).getOperatorName());
+        assertEquals("整改人甲", logs.get(1).getOperatorName());
+        assertEquals("检查人甲", logs.get(3).getOperatorName());
+    }
+
+    @Test
+    void rejectRequiresCommentAndLoopBack() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("退回链路_" + suffix);
+        action(t1, id, "accept", null);
+        action(t1, id, "submit", commentBody("第一次提交"));
+
+        // 退回缺意见被拒，状态不变
+        assertEquals(30006, action(ti, id, "reject", commentBody(" ")).get("code").asInt());
+        assertEquals(3, issueMapper.selectById(id).getStatus());
+
+        JsonNode rejected = action(ti, id, "reject", commentBody("现场照片与描述不符，请补充整改后重传"));
+        assertEquals(2, rejected.get("data").get("status").asInt());
+
+        // 原整改人继续整改，重新提交后再通过
+        action(t1, id, "submit", commentBody("二次整改完成"));
+        assertEquals(4, action(ti, id, "approve", null).get("data").get("status").asInt());
+
+        var logs = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
+                .eq(IssueLog::getIssueId, id).orderByAsc(IssueLog::getId));
+        assertEquals(6, logs.size());
+        assertEquals(5, logs.get(3).getAction());
+        assertEquals(3, logs.get(3).getFromStatus());
+        assertEquals(2, logs.get(3).getToStatus());
+        assertTrue(logs.get(3).getComment().contains("照片与描述不符"));
+    }
+
+    @Test
+    void illegalTransitionsRejected() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("非法流转_" + suffix);
+
+        // 待整改状态下直接提交 / 直接通过 → 30004
+        assertEquals(30004, action(t1, id, "submit", null).get("code").asInt());
+        assertEquals(30004, action(ti, id, "approve", null).get("code").asInt());
+
+        action(t1, id, "accept", null);
+        // 重复接收 → 30004
+        assertEquals(30004, action(t1, id, "accept", null).get("code").asInt());
+        // 整改中不能直接通过
+        assertEquals(30004, action(ti, id, "approve", null).get("code").asInt());
+
+        action(t1, id, "submit", null);
+        action(ti, id, "approve", null);
+        // 已关闭后一切流转拒绝
+        assertEquals(30004, action(t1, id, "accept", null).get("code").asInt());
+        assertEquals(30004, action(ti, id, "reject", commentBody("关闭后不可退回")).get("code").asInt());
+    }
+
+    @Test
+    void ownershipEnforcedOnAssigneeActions() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        String t2 = tokenFor("rectifier2");
+        long id = newIssue("归属校验_" + suffix);
+
+        // 非被指派整改人（rectifier2）接收 → 30005
+        assertEquals(30005, action(t2, id, "accept", null).get("code").asInt());
+        // 检查人也不是被指派整改人 → 30005
+        assertEquals(30005, action(ti, id, "accept", null).get("code").asInt());
+        // 被指派人本人可以
+        assertEquals(2, action(t1, id, "accept", null).get("data").get("status").asInt());
+    }
+
+    @Test
+    void inspectorOnlyActionsRoleGated() throws Exception {
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("角色门_" + suffix);
+        action(t1, id, "accept", null);
+        action(t1, id, "submit", null);
+        // 整改人不能通过 / 退回 / 改时限 → 403（注解角色门）
+        mockMvc.perform(post("/api/issues/" + id + "/approve").header("Authorization", "Bearer " + t1)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/issues/" + id + "/reject").header("Authorization", "Bearer " + t1)
+                        .contentType(MediaType.APPLICATION_JSON).content(commentBody("x").toString()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/issues/" + id + "/deadline").header("Authorization", "Bearer " + t1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.createObjectNode().put("deadline", LocalDate.now().plusDays(9).toString()).toString()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void changeDeadlineKeepsStatusAndUpdateTime() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("改时限_" + suffix);
+        action(t1, id, "accept", null);
+        Issue before = issueMapper.selectById(id);
+
+        JsonNode resp = action(ti, id, "deadline",
+                om.createObjectNode().put("deadline", LocalDate.now().plusDays(15).toString()));
+        assertEquals(0, resp.get("code").asInt());
+
+        Issue after = issueMapper.selectById(id);
+        assertEquals(2, after.getStatus(), "改时限不改状态");
+        assertEquals(before.getUpdateTime(), after.getUpdateTime(), "改时限不更新列表更新时间");
+        assertEquals(LocalDate.now().plusDays(15), after.getDeadline());
+
+        var lastLog = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
+                .eq(IssueLog::getIssueId, id).orderByDesc(IssueLog::getId)).get(0);
+        assertEquals(6, lastLog.getAction());
+        assertNull(lastLog.getFromStatus());
+        assertNull(lastLog.getToStatus());
+
+        // 过去日期被拒
+        assertEquals(30007, action(ti, id, "deadline",
+                om.createObjectNode().put("deadline", LocalDate.now().minusDays(1).toString())).get("code").asInt());
     }
 }
