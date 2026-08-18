@@ -37,7 +37,7 @@ PROBE=$(curl -s -m 5 "$BASE/api/issues/99999999" -H "Authorization: Bearer $TI")
 echo "$PROBE" | grep -q '"code"' || die "后端为旧版本（缺少详情/筛选接口）。请重启后端加载最新代码后重试。"
 echo "预检通过"
 
-DAY14=$(date -v+14d +%F 2>/dev/null || date -d "+14 day" +%F)
+DAY14="$(date -v+14d +%F 2>/dev/null || date -d "+14 day" +%F) 18:00:00"
 TODAY=$(date +%F)
 
 reg() { # reg <主题> <严重程度> <整改人token对应的id>
@@ -76,7 +76,7 @@ D2=$(reg "D2-直接关单·重复登记" 1 "$R1_ID"); act "$TI" "$D2" close "与
 
 if command -v sqlite3 > /dev/null && [ -f "$DB" ]; then
   YESTERDAY=$(date -v-1d +%F 2>/dev/null || date -d "-1 day" +%F)
-  sqlite3 "$DB" "UPDATE issue SET deadline='$YESTERDAY' WHERE id=$B2;"
+  sqlite3 "$DB" "UPDATE issue SET deadline='$YESTERDAY 12:00:00' WHERE id=$B2;"
   echo "B2 截止日期已置为 ${YESTERDAY}（列表超期红标）"
 else
   echo "提示：未找到 $DB 或无 sqlite3，B2 明天起自然超期"

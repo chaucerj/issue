@@ -20,8 +20,9 @@
         </el-select>
       </el-form-item>
       <el-form-item label="整改时限" prop="deadline">
-        <el-date-picker v-model="form.deadline" type="date" value-format="YYYY-MM-DD"
-                        placeholder="整改截止日期" :disabled-date="disablePast" style="width: 100%" />
+        <el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"
+                        placeholder="整改截止时间（精确到秒）" :disabled-date="disablePast"
+                        :default-time="defaultTime" style="width: 100%" />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -45,7 +46,8 @@ const saving = ref(false)
 const assignees = ref<UserDTO[]>([])
 const form = reactive({ title: '', description: '', severity: 1, assigneeId: undefined as number | undefined, deadline: '' })
 
-const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000 // 允许今天
+const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000 // 日期级禁过去天；当天内过去时刻由后端校验
+const defaultTime = new Date(2000, 0, 1, 18, 0, 0) // 默认 18:00:00
 
 const rules: FormRules = {
   title: [

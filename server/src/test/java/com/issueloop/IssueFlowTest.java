@@ -91,7 +91,7 @@ class IssueFlowTest {
                 .put("description", "问题描述：用于登记流程验证")
                 .put("severity", 2)
                 .put("assigneeId", rectifier1Id)
-                .put("deadline", LocalDate.now().plusDays(3).toString());
+                .put("deadline", LocalDate.now().plusDays(3) + "T18:00:00");
     }
 
     private JsonNode register(JsonNode body) throws Exception {
@@ -144,7 +144,7 @@ class IssueFlowTest {
 
     @Test
     void registerRejectsPastDeadline() throws Exception {
-        JsonNode resp = register(registerBody().put("deadline", LocalDate.now().minusDays(1).toString()));
+        JsonNode resp = register(registerBody().put("deadline", LocalDate.now().minusDays(1) + "T00:00:00"));
         assertEquals(30007, resp.get("code").asInt());
     }
 
@@ -192,6 +192,8 @@ class IssueFlowTest {
 
     private void insertIssue(LocalDate deadline, String title) {
         initIds();
+        // 时限精确到秒：造数按当天 12:00 计
+        java.time.LocalDateTime deadlineAt = deadline.atTime(12, 0);
         Issue issue = new Issue();
         issue.setTitle(title);
         issue.setDescription("测试造数");
@@ -199,7 +201,7 @@ class IssueFlowTest {
         issue.setStatus(1);
         issue.setInspectorId(inspectorId);
         issue.setAssigneeId(rectifier1Id);
-        issue.setDeadline(deadline);
+        issue.setDeadline(deadlineAt);
         issueMapper.insert(issue);
     }
 
@@ -215,7 +217,7 @@ class IssueFlowTest {
 
     /** 走登记 API 建一条指派给 rectifier1 的问题，返回 issueId */
     private long newIssue(String title) throws Exception {
-        JsonNode resp = register(registerBody().put("title", title).put("deadline", LocalDate.now().plusDays(7).toString()));
+        JsonNode resp = register(registerBody().put("title", title).put("deadline", LocalDate.now().plusDays(7) + "T18:00:00"));
         return resp.get("data").get("id").asLong();
     }
 
@@ -343,7 +345,7 @@ class IssueFlowTest {
                         .put("/api/issues/" + id).header("Authorization", "Bearer " + t1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(om.createObjectNode().put("description", "x").put("severity", 1)
-                                .put("deadline", LocalDate.now().plusDays(9).toString()).toString()))
+                                .put("deadline", LocalDate.now().plusDays(9) + "T18:00:00").toString()))
                 .andExpect(status().isForbidden());
     }
 
@@ -358,7 +360,7 @@ class IssueFlowTest {
         JsonNode resp = put(ti, id, om.createObjectNode()
                 .put("description", "更新后的描述")
                 .put("severity", 3)
-                .put("deadline", LocalDate.now().plusDays(15).toString()));
+                .put("deadline", LocalDate.now().plusDays(15) + "T18:00:00"));
         assertEquals(0, resp.get("code").asInt());
 
         Issue after = issueMapper.selectById(id);
@@ -367,7 +369,7 @@ class IssueFlowTest {
         assertEquals("编辑前_" + suffix, after.getTitle(), "主题不可改，保持原值");
         assertEquals("更新后的描述", after.getDescription());
         assertEquals(3, after.getSeverity());
-        assertEquals(LocalDate.now().plusDays(15), after.getDeadline());
+        assertEquals(LocalDate.now().plusDays(15).atTime(18, 0), after.getDeadline());
 
         var lastLog = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
                 .eq(IssueLog::getIssueId, id).orderByDesc(IssueLog::getId)).get(0);
@@ -379,17 +381,17 @@ class IssueFlowTest {
         // 过去日期被拒；已关闭不可编辑；整改人 403
         assertEquals(30007, put(ti, id, om.createObjectNode()
                 .put("description", "x").put("severity", 1)
-                .put("deadline", LocalDate.now().minusDays(1).toString())).get("code").asInt());
+                .put("deadline", LocalDate.now().minusDays(1) + "T00:00:00")).get("code").asInt());
         action(t1, id, "submit", null);
         action(ti, id, "approve", null);
         assertEquals(30004, put(ti, id, om.createObjectNode()
                 .put("description", "y").put("severity", 1)
-                .put("deadline", LocalDate.now().plusDays(3).toString())).get("code").asInt());
+                .put("deadline", LocalDate.now().plusDays(3) + "T18:00:00")).get("code").asInt());
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/api/issues/" + id).header("Authorization", "Bearer " + t1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(om.createObjectNode().put("description", "z").put("severity", 1)
-                                .put("deadline", LocalDate.now().plusDays(3).toString()).toString()))
+                                .put("deadline", LocalDate.now().plusDays(3) + "T18:00:00").toString()))
                 .andExpect(status().isForbidden());
     }
 
@@ -422,7 +424,7 @@ class IssueFlowTest {
                 .put("title", "筛选乙_" + suffix)
                 .put("severity", 3)
                 .put("assigneeId", userByName("rectifier2").getId())
-                .put("deadline", LocalDate.now().plusDays(5).toString()));
+                .put("deadline", LocalDate.now().plusDays(5) + "T18:00:00"));
         long idB = resp.get("data").get("id").asLong();
         // 造一条超期
         Issue od = new Issue();
@@ -432,7 +434,7 @@ class IssueFlowTest {
         od.setStatus(2);
         od.setInspectorId(inspectorId);
         od.setAssigneeId(rectifier1Id);
-        od.setDeadline(LocalDate.now().minusDays(2));
+        od.setDeadline(java.time.LocalDateTime.now().minusDays(2));
         issueMapper.insert(od);
 
         // 状态筛选（待整改）：组合唯一关键字避免历史数据干扰

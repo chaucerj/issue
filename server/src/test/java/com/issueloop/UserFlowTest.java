@@ -133,7 +133,7 @@ class UserFlowTest {
         issue.setStatus(1);
         issue.setInspectorId(1L);
         issue.setAssigneeId(userId);
-        issue.setDeadline(LocalDate.now().plusDays(3));
+        issue.setDeadline(LocalDate.now().plusDays(3).atStartOfDay());
         issueMapper.insert(issue);
 
         String blocked = mockMvc.perform(delete("/api/users/" + userId).header("Authorization", "Bearer " + inspectorToken()))

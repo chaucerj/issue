@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS issue (
   status       INTEGER NOT NULL DEFAULT 1 CHECK (status IN (1,2,3,4)), -- 1待整改 2整改中 3待验证 4已关闭
   inspector_id INTEGER NOT NULL,                         -- 登记人（检查人）
   assignee_id  INTEGER NOT NULL,                         -- 被指派整改人
-  deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd'
+  deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd HH:mm:ss'（精确到秒，超期=deadline<now 无歧义）
   create_time  TEXT    NOT NULL,                         -- 登记时间
   update_time  TEXT    NOT NULL                          -- 仅状态变更时更新（登记为首次）
 );

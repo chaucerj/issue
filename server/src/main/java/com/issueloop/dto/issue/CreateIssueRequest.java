@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 问题登记：登记时一并指派整改人 + 截止日期，提交即生成整改单（状态=待整改）。
@@ -32,5 +32,5 @@ public class CreateIssueRequest {
     private Long assigneeId;
 
     @NotNull(message = "整改截止日期必选")
-    private LocalDate deadline;
+    private LocalDateTime deadline;
 }

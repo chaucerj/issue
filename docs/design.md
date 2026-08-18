@@ -79,8 +79,7 @@
   均由全局异常处理器映射。
 - 密码哈希 jbcrypt（`BCrypt.hashpw/checkpw`，强度 10）；绝不日志打印密码/token。
 - 身份在协议层解析（`StpUtil.getLoginIdAsLong()`），Service 接收显式 `operatorId` 参数。
-- 时间格式统一 `LocalDateTime`/`LocalDate`，超期 SQL 表达式：
-  `deadline < date('now','localtime') AND status <> 4`。
+- 时间格式统一 `LocalDateTime`，超期判定（lambda）：`deadline < now AND status <> 4`，精确到秒（2026-08-18 修订：原按天粒度有 0 点/23:59:59 歧义）。
 ```
 
 ---
@@ -109,7 +108,7 @@ CREATE TABLE IF NOT EXISTS issue (
   status       INTEGER NOT NULL DEFAULT 1 CHECK (status IN (1,2,3,4)), -- 1待整改 2整改中 3待验证 4已关闭
   inspector_id INTEGER NOT NULL,                         -- 登记人（检查人）
   assignee_id  INTEGER NOT NULL,                         -- 被指派整改人
-  deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd'
+  deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd HH:mm:ss'
   create_time  TEXT    NOT NULL,                         -- 登记时间
   update_time  TEXT    NOT NULL                          -- ★ 仅状态变更时更新（见下）
 );

@@ -2,7 +2,6 @@ package com.issueloop.dto.issue;
 
 import lombok.Data;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -21,7 +20,7 @@ public class IssueListDTO {
     private String inspectorName;
     private Long assigneeId;
     private String assigneeName;
-    private LocalDate deadline;
+    private LocalDateTime deadline;
     private Boolean overdue;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

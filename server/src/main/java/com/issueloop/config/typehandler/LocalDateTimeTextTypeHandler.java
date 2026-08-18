@@ -46,6 +46,9 @@ public class LocalDateTimeTextTypeHandler extends BaseTypeHandler<LocalDateTime>
             return null;
         }
         String s = value.replace('T', ' ');
+        if (s.length() == 10) {
+            s = s + " 00:00:00"; // 兼容旧格式（按天）：视为当天 0 点
+        }
         int dot = s.indexOf('.');
         if (dot > 0) {
             s = s.substring(0, dot);

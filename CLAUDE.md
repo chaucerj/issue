@@ -97,7 +97,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   配 `enums` 包 Style-1 int 枚举（`code + desc + fromCode`）互转；JSON 只回 int code。
 - 审计列 `create_time` / `modify_time`，TEXT `'yyyy-MM-dd HH:mm:ss'`，由
   `MetaObjectHandler` 统一填充；**禁止用 DB 默认值**（SQLite `CURRENT_TIMESTAMP` 是 UTC）。
-- 布尔用 BOOLEAN；本系统无金额字段。日期（deadline）TEXT `'yyyy-MM-dd'`。
+- 布尔用 BOOLEAN；本系统无金额字段。时限（deadline）TEXT `'yyyy-MM-dd HH:mm:ss'`（LocalDateTime，精确到秒）。
 - 时区全局 `Asia/Shanghai`（JVM `-Duser.timezone` + 容器 `TZ`）。
 - 鉴权 Sa-Token（sa-token-spring-boot4-starter ≥1.45.0）：`sa-token.token-name=Authorization`、
   `token-prefix=Bearer`、`timeout=86400`、不读写 Cookie；`SaInterceptor` 拦 `/api/**`
@@ -106,5 +106,5 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   均由全局异常处理器映射。
 - 密码哈希 jbcrypt（`BCrypt.hashpw/checkpw`，强度 10）；绝不日志打印密码/token。
 - 身份在协议层解析（`StpUtil.getLoginIdAsLong()`），Service 接收显式 `operatorId` 参数。
-- 时间格式统一 `LocalDateTime`/`LocalDate`，超期 SQL 表达式：
-  `deadline < date('now','localtime') AND status <> 4`。
+- 时间格式统一 `LocalDateTime`，超期判定（lambda）：`deadline < now AND status <> 4`，
+  精确到秒，无 0 点/23:59:59 歧义；TypeHandler 兼容旧按天数据（补 00:00:00）。

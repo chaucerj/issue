@@ -29,7 +29,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -64,8 +63,8 @@ public class IssueServiceImpl implements IssueService {
     public IssueListDTO create(Long operatorId, CreateIssueRequest request) {
         User inspector = requireUser(operatorId);
         User assignee = requireRectifier(request.getAssigneeId());
-        if (request.getDeadline().isBefore(LocalDate.now())) {
-            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止日期不能早于今天");
+        if (request.getDeadline().isBefore(LocalDateTime.now())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间不能早于当前时间");
         }
 
         Issue issue = new Issue();
@@ -96,10 +95,10 @@ public class IssueServiceImpl implements IssueService {
                 .eq(query.getSeverity() != null, Issue::getSeverity, query.getSeverity())
                 .eq(query.getAssigneeId() != null, Issue::getAssigneeId, query.getAssigneeId());
         if (Boolean.TRUE.equals(query.getOverdue())) {
-            wrapper.and(w -> w.lt(Issue::getDeadline, LocalDate.now())
+            wrapper.and(w -> w.lt(Issue::getDeadline, LocalDateTime.now())
                     .ne(Issue::getStatus, IssueStatus.CLOSED.getCode()));
         } else if (Boolean.FALSE.equals(query.getOverdue())) {
-            wrapper.and(w -> w.ge(Issue::getDeadline, LocalDate.now())
+            wrapper.and(w -> w.ge(Issue::getDeadline, LocalDateTime.now())
                     .or().eq(Issue::getStatus, IssueStatus.CLOSED.getCode()));
         }
         if (StringUtils.hasText(query.getKeyword())) {
@@ -165,7 +164,7 @@ public class IssueServiceImpl implements IssueService {
         dto.setUpdateTime(issue.getUpdateTime());
         dto.setOverdue(issue.getDeadline() != null
                 && issue.getStatus() != IssueStatus.CLOSED.getCode()
-                && issue.getDeadline().isBefore(LocalDate.now()));
+                && issue.getDeadline().isBefore(LocalDateTime.now()));
 
         List<IssueLogDTO> logs = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
                         .eq(IssueLog::getIssueId, issueId)
@@ -214,8 +213,8 @@ public class IssueServiceImpl implements IssueService {
         if (issue.getStatus() == IssueStatus.CLOSED.getCode()) {
             throw new BusinessException(ErrorCode.INVALID_TRANSITION, "已关闭的问题不可编辑");
         }
-        if (request.getDeadline().isBefore(LocalDate.now())) {
-            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止日期不能早于今天");
+        if (request.getDeadline().isBefore(LocalDateTime.now())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止时间不能早于当前时间");
         }
 
         String changes = describeChanges(issue, request);
@@ -344,7 +343,7 @@ public class IssueServiceImpl implements IssueService {
     private void fillOverdue(IssueListDTO dto) {
         dto.setOverdue(dto.getDeadline() != null
                 && dto.getStatus() != IssueStatus.CLOSED.getCode()
-                && dto.getDeadline().isBefore(LocalDate.now()));
+                && dto.getDeadline().isBefore(LocalDateTime.now()));
     }
 
     private IssueListDTO reloadDto(Issue issue) {

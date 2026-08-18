@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 检查人编辑问题详情：仅 描述 / 严重程度 / 时限（改时限属于编辑的一种）。
@@ -24,5 +24,5 @@ public class EditIssueRequest {
     private Integer severity;
 
     @NotNull(message = "整改截止日期必填")
-    private LocalDate deadline;
+    private LocalDateTime deadline;
 }

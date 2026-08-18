@@ -65,7 +65,9 @@
       </el-table-column>
       <el-table-column prop="inspectorName" label="检查人" width="100" sortable="custom" />
       <el-table-column prop="assigneeName" label="整改人" width="100" sortable="custom" />
-      <el-table-column prop="deadline" label="整改时限" width="110" sortable="custom" />
+      <el-table-column prop="deadline" label="整改截止" width="160" sortable="custom">
+        <template #default="{ row }">{{ formatTime(row.deadline) }}</template>
+      </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="160" sortable="custom">
         <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
       </el-table-column>

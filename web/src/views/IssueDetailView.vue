@@ -23,7 +23,7 @@
             </el-descriptions-item>
             <el-descriptions-item label="检查人">{{ detail.inspectorName }}</el-descriptions-item>
             <el-descriptions-item label="整改人">{{ detail.assigneeName }}</el-descriptions-item>
-            <el-descriptions-item label="整改时限">{{ detail.deadline }}</el-descriptions-item>
+            <el-descriptions-item label="整改截止">{{ formatTime(detail.deadline) }}</el-descriptions-item>
             <el-descriptions-item label="创建时间">{{ formatTime(detail.createTime) }}</el-descriptions-item>
             <el-descriptions-item label="更新时间（最近状态变化）" :span="2">{{ formatTime(detail.updateTime) }}</el-descriptions-item>
             <el-descriptions-item label="描述" :span="2">

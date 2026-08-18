@@ -13,8 +13,8 @@
         </el-radio-group>
       </el-form-item>
       <el-form-item label="整改时限" prop="deadline">
-        <el-date-picker v-model="form.deadline" type="date" value-format="YYYY-MM-DD"
-                        :disabled-date="disablePast" style="width: 100%" />
+        <el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"
+                        :disabled-date="disablePast" :default-time="defaultTime" style="width: 100%" />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -46,6 +46,7 @@ watch(() => props.modelValue, (open) => {
 })
 
 const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000
+const defaultTime = new Date(2000, 0, 1, 18, 0, 0)
 
 const rules: FormRules = {
   description: [{ required: true, message: '请输入描述', trigger: 'blur' }],

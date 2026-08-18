@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -33,8 +32,8 @@ public class Issue {
     /** 被指派整改人 */
     private Long assigneeId;
 
-    /** 整改截止日期 'yyyy-MM-dd' */
-    private LocalDate deadline;
+    /** 整改截止时间 'yyyy-MM-dd HH:mm:ss' */
+    private LocalDateTime deadline;
 
     /** 登记时间 */
     @TableField(fill = FieldFill.INSERT)
