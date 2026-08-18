@@ -36,7 +36,7 @@ public interface IssueService {
     /** 退回：待验证→整改中，任意检查人，退回意见必填 */
     IssueListDTO reject(Long operatorId, Long issueId, String comment, List<MultipartFile> files);
 
-    /** 编辑问题（检查人，未关闭状态）：内容/严重程度/时限/重新指派；不改状态与更新时间，写 action=7 日志 */
+    /** 编辑问题（检查人，未关闭状态）：内容/严重程度/时限；不改状态与更新时间，写 action=7 日志 */
     IssueListDTO edit(Long operatorId, Long issueId, EditIssueRequest request);
 
     /** 关单（检查人，任意未关闭状态直接关闭）：写 action=8 日志 */

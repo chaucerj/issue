@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -42,7 +43,7 @@ public class IssueServiceImpl implements IssueService {
 
     /**
      * 排序白名单（防注入）：前端 sortField → 实体字段方法引用。
-     * 人名列按所属人 id 聚类排序（同一人的问题排在一起），不在 SQL 层 join 人名。
+     * 人名列见 {@link #NAME_SORT_COLUMNS}，按 sys_user 显示名字典序排序。
      */
     private static final Map<String, SFunction<Issue, ?>> SORT_FIELDS = Map.of(
             "title", Issue::getTitle,
@@ -50,9 +51,26 @@ public class IssueServiceImpl implements IssueService {
             "status", Issue::getStatus,
             "deadline", Issue::getDeadline,
             "createTime", Issue::getCreateTime,
-            "modifyTime", Issue::getModifyTime,
-            "inspectorName", Issue::getInspectorId,
-            "assigneeName", Issue::getAssigneeId);
+            "modifyTime", Issue::getModifyTime);
+
+    /** 人名排序列（防注入白名单）：sortField → 持该用户 id 的 issue 列 */
+    private static final Map<String, String> NAME_SORT_COLUMNS = Map.of(
+            "inspectorName", "inspector_id",
+            "assigneeName", "assignee_id");
+
+    private static final String DEFAULT_SORT_FIELD = "modifyTime";
+
+    /**
+     * 人名排序键：sys_user 显示名（real_name 空则回退 username）字典序；
+     * 相关子查询取排序键，不在列表 SQL join。占位符只接受白名单列名。
+     */
+    private static final String DISPLAY_NAME_SORT_KEY =
+            "(SELECT COALESCE(NULLIF(u.real_name, ''), u.username) FROM sys_user u WHERE u.id = issue.%s)";
+
+    private static final String SORT_ASC = "ASC";
+    private static final String SORT_DESC = "DESC";
+    /** 排序稳定项：同键按 id 倒序，保证分页顺序确定 */
+    private static final String SORT_TIEBREAKER = "issue.id DESC";
 
     private final IssueMapper issueMapper;
     private final IssueLogMapper issueLogMapper;
@@ -108,36 +126,32 @@ public class IssueServiceImpl implements IssueService {
             wrapper.and(w -> w.like(Issue::getTitle, query.getKeyword())
                     .or().like(Issue::getDescription, query.getKeyword()));
         }
-        SFunction<Issue, ?> column = SORT_FIELDS.getOrDefault(
-                StringUtils.hasText(query.getSortField()) ? query.getSortField() : "modifyTime",
-                SORT_FIELDS.get("modifyTime"));
+        String sortField = StringUtils.hasText(query.getSortField()) ? query.getSortField() : DEFAULT_SORT_FIELD;
         boolean asc = "asc".equalsIgnoreCase(query.getSortOrder());
-        wrapper.orderBy(true, asc, column).orderByDesc(Issue::getId);
+        String nameSortColumn = NAME_SORT_COLUMNS.get(sortField);
+        if (nameSortColumn != null) {
+            // 标识符无法绑定参数：列名仅来自白名单、方向仅取常量，Stream 拼装 ORDER BY 子句
+            String nameTerm = Stream.of(String.format(DISPLAY_NAME_SORT_KEY, nameSortColumn), asc ? SORT_ASC : SORT_DESC)
+                    .collect(Collectors.joining(" "));
+            wrapper.last(Stream.of(nameTerm, SORT_TIEBREAKER)
+                    .collect(Collectors.joining(", ", "ORDER BY ", "")));
+        } else {
+            SFunction<Issue, ?> column = SORT_FIELDS.getOrDefault(sortField, SORT_FIELDS.get(DEFAULT_SORT_FIELD));
+            wrapper.orderBy(true, asc, column).orderByDesc(Issue::getId);
+        }
 
         Page<Issue> result = issueMapper.selectPage(Page.of(page, size), wrapper);
-        // 人名不进 SQL：stream 批量取用户后内存填充
+        // 人名不进查询列：stream 批量取用户后内存填充
         Set<Long> userIds = result.getRecords().stream()
-                .flatMap(i -> java.util.stream.Stream.of(i.getInspectorId(), i.getAssigneeId()))
+                .flatMap(i -> Stream.of(i.getInspectorId(), i.getAssigneeId()))
                 .collect(Collectors.toSet());
         Map<Long, String> names = userMapper.selectBatchIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, this::displayName));
         Page<IssueListDTO> converted = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
-        converted.setRecords(result.getRecords().stream().map(i -> {
-            IssueListDTO dto = new IssueListDTO();
-            dto.setId(i.getId());
-            dto.setTitle(i.getTitle());
-            dto.setSeverity(i.getSeverity());
-            dto.setStatus(i.getStatus());
-            dto.setInspectorId(i.getInspectorId());
-            dto.setInspectorName(names.getOrDefault(i.getInspectorId(), ""));
-            dto.setAssigneeId(i.getAssigneeId());
-            dto.setAssigneeName(names.getOrDefault(i.getAssigneeId(), ""));
-            dto.setDeadline(i.getDeadline());
-            dto.setCreateTime(i.getCreateTime());
-            dto.setModifyTime(i.getModifyTime());
-            fillOverdue(dto);
-            return dto;
-        }).toList());
+        converted.setRecords(result.getRecords().stream()
+                .map(i -> toListDto(i, names.getOrDefault(i.getInspectorId(), ""),
+                        names.getOrDefault(i.getAssigneeId(), "")))
+                .toList());
         return converted;
     }
 
@@ -165,9 +179,7 @@ public class IssueServiceImpl implements IssueService {
         dto.setDeadline(issue.getDeadline());
         dto.setCreateTime(issue.getCreateTime());
         dto.setModifyTime(issue.getModifyTime());
-        dto.setOverdue(issue.getDeadline() != null
-                && issue.getStatus() != IssueStatus.CLOSED.getCode()
-                && issue.getDeadline().isBefore(LocalDateTime.now()));
+        dto.setOverdue(isOverdue(issue.getDeadline(), issue.getStatus()));
 
         List<IssueLogDTO> logs = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
                         .eq(IssueLog::getIssueId, issueId)
@@ -356,24 +368,36 @@ public class IssueServiceImpl implements IssueService {
         return user;
     }
 
+    /** 超期判定（单一规则，SQL 过滤段同语义）：deadline < now 且状态非已关闭，精确到秒 */
+    private boolean isOverdue(LocalDateTime deadline, Integer status) {
+        return deadline != null
+                && status != IssueStatus.CLOSED.getCode()
+                && deadline.isBefore(LocalDateTime.now());
+    }
+
     private void fillOverdue(IssueListDTO dto) {
-        dto.setOverdue(dto.getDeadline() != null
-                && dto.getStatus() != IssueStatus.CLOSED.getCode()
-                && dto.getDeadline().isBefore(LocalDateTime.now()));
+        dto.setOverdue(isOverdue(dto.getDeadline(), dto.getStatus()));
     }
 
     private IssueListDTO reloadDto(Issue issue) {
         User inspector = userMapper.selectById(issue.getInspectorId());
         User assignee = userMapper.selectById(issue.getAssigneeId());
+        return toListDto(issue,
+                inspector != null ? displayName(inspector) : "",
+                assignee != null ? displayName(assignee) : "");
+    }
+
+    /** Issue → IssueListDTO 字段拷贝（page 记录转换与 reloadDto 共用；人名由调用方解析） */
+    private IssueListDTO toListDto(Issue issue, String inspectorName, String assigneeName) {
         IssueListDTO dto = new IssueListDTO();
         dto.setId(issue.getId());
         dto.setTitle(issue.getTitle());
         dto.setSeverity(issue.getSeverity());
         dto.setStatus(issue.getStatus());
         dto.setInspectorId(issue.getInspectorId());
-        dto.setInspectorName(inspector != null ? displayName(inspector) : "");
+        dto.setInspectorName(inspectorName);
         dto.setAssigneeId(issue.getAssigneeId());
-        dto.setAssigneeName(assignee != null ? displayName(assignee) : "");
+        dto.setAssigneeName(assigneeName);
         dto.setDeadline(issue.getDeadline());
         dto.setCreateTime(issue.getCreateTime());
         dto.setModifyTime(issue.getModifyTime());

@@ -47,21 +47,7 @@ public class IssueController {
     @GetMapping
     public Result<IPage<IssueListDTO>> page(@RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "20") long size,
-                                            @RequestParam(required = false) Integer status,
-                                            @RequestParam(required = false) Integer severity,
-                                            @RequestParam(required = false) Long assigneeId,
-                                            @RequestParam(required = false) Boolean overdue,
-                                            @RequestParam(required = false) String keyword,
-                                            @RequestParam(required = false) String sortField,
-                                            @RequestParam(required = false) String sortOrder) {
-        IssueQuery query = new IssueQuery();
-        query.setStatus(status);
-        query.setSeverity(severity);
-        query.setAssigneeId(assigneeId);
-        query.setOverdue(overdue);
-        query.setKeyword(keyword);
-        query.setSortField(sortField);
-        query.setSortOrder(sortOrder);
+                                            @ModelAttribute IssueQuery query) {
         return Result.ok(issueService.page(StpUtil.getLoginIdAsLong(), page, size, query));
     }
 

@@ -21,6 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -125,10 +127,10 @@ class IssueFlowTest {
         assertEquals(inspectorId, logEntry.getOperatorId());
         assertEquals("检查人甲", logEntry.getOperatorName());
 
-        // modify_time 首次写入（登记即首次状态变化）
+        // modify_time 首次写入（登记即首次状态变化）；实体 toString 秒为 0 时省略 :ss，故按 JSON 格式解析比较
         Issue issue = issueMapper.selectById(issueId);
-        assertEquals(data.get("modifyTime").asText().replace("T", " ").substring(0, 19),
-                issue.getModifyTime().toString().replace("T", " ").substring(0, 19));
+        assertEquals(LocalDateTime.parse(data.get("modifyTime").asText(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
+                issue.getModifyTime());
     }
 
     @Test
@@ -482,6 +484,43 @@ class IssueFlowTest {
         mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
                         .param("sortField", "hacker; DROP TABLE issue"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void sortsByInspectorDisplayNameNotId() throws Exception {
+        initIds();
+        // 造一个 id 更大、显示名字典序更靠前的检查人（"安检查" < "检查人甲"，UTF-8 字节序）
+        User lateInspector = new User();
+        lateInspector.setUsername("insp-sort-" + suffix);
+        lateInspector.setPassword("not-a-login-hash");
+        lateInspector.setRealName("安检查");
+        lateInspector.setRole(1);
+        userMapper.insert(lateInspector);
+        assertTrue(lateInspector.getId() > inspectorId, "造数前提：新检查人 id 更大");
+
+        // 同一关键字两条问题：乙的检查人显示名靠前但 id 更大（若按 id 排序则乙在后）
+        Issue late = new Issue();
+        late.setTitle("人名排序乙_" + suffix);
+        late.setDescription("测试造数");
+        late.setSeverity(Severity.NORMAL.getCode());
+        late.setStatus(1);
+        late.setInspectorId(lateInspector.getId());
+        late.setAssigneeId(rectifier1Id);
+        late.setDeadline(LocalDate.now().plusDays(1).atTime(12, 0));
+        issueMapper.insert(late);
+        insertIssue(LocalDate.now().plusDays(2), "人名排序甲_" + suffix);
+
+        String resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + inspectorToken())
+                        .param("sortField", "inspectorName").param("sortOrder", "asc")
+                        .param("keyword", "人名排序").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        // 分页语义不受人名排序影响：total 仍正确（count 查询剥离 ORDER BY）
+        assertEquals(2, om.readTree(resp).get("data").get("total").asInt());
+        JsonNode recs = om.readTree(resp).get("data").get("records");
+        assertEquals(2, recs.size());
+        assertEquals("人名排序乙_" + suffix, recs.get(0).get("title").asText(), "按显示名排序：安检查应排在检查人甲前");
+        assertEquals("安检查", recs.get(0).get("inspectorName").asText());
+        assertEquals("检查人甲", recs.get(1).get("inspectorName").asText());
     }
 
     @Test
