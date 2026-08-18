@@ -113,7 +113,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - 时区全局 `Asia/Shanghai`（JVM `-Duser.timezone` + 容器 `TZ`）。
 - 鉴权 Sa-Token（sa-token-spring-boot4-starter ≥1.45.0）：`sa-token.token-name=Authorization`、
   `token-prefix=Bearer`、`timeout=86400`、不读写 Cookie；`SaInterceptor` 拦 `/api/**`
-  （放行 `/api/auth/login`）；角色来源 = `StpInterfaceImpl` 查 sys_user.role（实时）；
+  （放行 `/api/auth/login` 与 `/api/ping` 健康检查）；角色来源 = `StpInterfaceImpl` 查 sys_user.role（实时）；
   `NotLoginException`→HTTP 401（code 20001）、`NotRoleException`→HTTP 403（code 20002），
   均由全局异常处理器映射。
 - 密码哈希 jbcrypt（`BCrypt.hashpw/checkpw`，强度 10）；绝不日志打印密码/token。

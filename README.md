@@ -7,7 +7,7 @@
 
 ```
 ├── build.sh              # 一键构建：环境检查 + docker compose build
-├── run.sh                # 一键运行：源码更新检查 → 启动 → 等待健康 → 打印访问信息
+├── run.sh                # 一键运行：构建（Docker 层缓存）→ 启动 → 等待健康 → 打印访问信息
 ├── Dockerfile            # 三阶段构建：前端 → 后端 → 单容器运行层（静态资源 + API 同端口）
 ├── docker-compose.yml    # app 服务（8080）+ 命名卷 issueloop-data（SQLite 库与附件）
 ├── server/               # 后端：com.issueloop，controller → service → mapper 分层
@@ -32,7 +32,7 @@
 ## 一键运行
 
 ```bash
-./run.sh      # 源码有更新会自动重建；启动后等待 /api/ping 健康
+./run.sh      # 构建并启动（层缓存命中时秒级完成）；启动后等待 /api/ping 健康
 ```
 
 浏览器打开 <http://localhost:8080>，用默认账号登录即可。

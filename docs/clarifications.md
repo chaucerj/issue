@@ -11,7 +11,7 @@
 | 1.1 | 前后端语言自选 | 前端 **Vue3 + TypeScript + Vite + Element Plus + Pinia + Vue Router**；后端 **Java 21 + Spring Boot 4.1.x**（SB4 专用 starter：`webmvc` / `mybatis-plus-spring-boot4-starter`）；前后端分离开发 |
 | 1.2 | SQLite 访问层 | **MyBatis-Plus**（分页插件配 SQLite 方言），密码 **BCrypt** 存储 |
 | 1.3 | 部署形态 | **单容器**：多阶段 Dockerfile（Node 阶段 Vite 构建前端 → 产物拷入 Spring Boot static 托管），仅暴露 8080；`docker compose up --build` 一键构建运行；开发模式前后端分别启动，Vite proxy 转发 `/api` |
-| 1.4 | 数据卷 | compose 挂 `./data` 卷：SQLite 库文件 + `uploads/` 附件目录同卷 |
+| 1.4 | 数据卷 | compose 挂命名卷 `issueloop-data`（SQLite 库文件 + `uploads/` 附件目录同卷）。不用 `./data` bind-mount：macOS VirtioFS 不支持 SQLite WAL 跨进程共享 mmap，容器外读不到已提交数据（2026-08-18 实现修订，见 README） |
 
 ## 2. 认证与用户管理
 
@@ -63,7 +63,7 @@
 | # | 歧义点 | 结论 |
 |---|--------|------|
 | 5.1 | 关键字搜索范围 | LIKE 匹配**主题 + 描述**两个 |
-| 5.2 | 筛选与排序 | 筛选：状态/严重程度/整改人/是否超期；**六列全部可排序**，默认更新时间降序；服务端分页，默认 **20 条/页** |
+| 5.2 | 筛选与排序 | 筛选：状态/严重程度/整改人/是否超期；**八列全部可排序**（主题/严重程度/状态/检查人/整改人/整改截止/创建时间/更新时间，2026-08-18 实现修订：较原六列增加检查人与整改截止），默认更新时间降序；服务端分页，默认 **20 条/页** |
 | 5.3 | 更新时间语义 | 最后一次**状态变化**的时间（与文档一致，实现时由状态流转更新） |
 | 5.4 | 附件 | 文件**落盘** `/data/uploads`（存储名 UUID，防冲突），DB 存元数据（原文件名/存储名/大小/类型/上传人/时间）；单文件 ≤**10MB**；类型白名单：图片 + pdf/word/excel/txt；详情页图片直接预览，其余提供下载 |
 

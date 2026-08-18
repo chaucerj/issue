@@ -70,7 +70,7 @@
   配 `enums` 包 Style-1 int 枚举（`code + desc + fromCode`）互转；JSON 只回 int code。
 - 审计列 `create_time` / `modify_time`，TEXT `'yyyy-MM-dd HH:mm:ss'`，由
   `MetaObjectHandler` 统一填充；**禁止用 DB 默认值**（SQLite `CURRENT_TIMESTAMP` 是 UTC）。
-- 布尔用 BOOLEAN；本系统无金额字段。日期（deadline）TEXT `'yyyy-MM-dd'`。
+- 布尔用 BOOLEAN；本系统无金额字段。时限（deadline）TEXT `'yyyy-MM-dd HH:mm:ss'`（LocalDateTime，精确到秒）。
 - 时区全局 `Asia/Shanghai`（JVM `-Duser.timezone` + 容器 `TZ`）。
 - 鉴权 Sa-Token（sa-token-spring-boot4-starter ≥1.45.0）：`sa-token.token-name=Authorization`、
   `token-prefix=Bearer`、`timeout=86400`、不读写 Cookie；`SaInterceptor` 拦 `/api/**`
@@ -110,11 +110,11 @@ CREATE TABLE IF NOT EXISTS issue (
   assignee_id  INTEGER NOT NULL,                         -- 被指派整改人
   deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd HH:mm:ss'
   create_time  TEXT    NOT NULL,                         -- 登记时间
-  update_time  TEXT    NOT NULL                          -- ★ 仅状态变更时更新（见下）
+  modify_time  TEXT    NOT NULL                          -- ★ 仅状态变更时更新（见下）
 );
 CREATE INDEX IF NOT EXISTS idx_issue_status      ON issue(status);
 CREATE INDEX IF NOT EXISTS idx_issue_assignee    ON issue(assignee_id);
-CREATE INDEX IF NOT EXISTS idx_issue_update_time ON issue(update_time);
+CREATE INDEX IF NOT EXISTS idx_issue_modify_time ON issue(modify_time);
 
 CREATE TABLE IF NOT EXISTS issue_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,8 +148,8 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 
 | 点 | 决定 | 理由 |
 |---|---|---|
-| `update_time` 语义 | **只有状态迁移才写**（登记算首次写入）；修改时限不改它 | 澄清结论 5.3：更新时间 = 状态变化时间。列名照文档叫 update_time，写入时机在设计与本注释中钉死 |
-| 列表显示人名 | 列表 SQL join `sys_user` 两次（检查人/整改人），不冗余存名 | 用户量小、实时正确；改 `real_name` 无需写穿同步 |
+| `modify_time` 语义 | **只有状态迁移才写**（登记算首次写入）；修改时限不改它 | 澄清结论 5.3：更新时间 = 状态变化时间。列名与库内统一审计列 `modify_time` 一致，写入时机在设计与本注释中钉死 |
+| 列表显示人名 | 查询后在 Service 内存填充（按 inspector_id/assignee_id 批量查 `sys_user`），不冗余存名 | 用户量小、实时正确；改 `real_name` 无需写穿同步；不引入 Mapper XML join |
 | 日志存 `operator_name` 快照 | 是 | 审计日志应反映"当时是谁"，语义不可变 |
 | `attachment.issue_id` 冗余 | 是（可由 log 推导） | 详情页"基本信息附件 = 登记日志的附件"两次查询即可，免 join；写入在同事务内，不会失配 |
 | 用户删除 | 物理删除 + 引用检查（存在关联 issue 即拒绝） | 已有引用守门，软删只会挡 username 复用，无收益 |
@@ -201,18 +201,18 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | Method | Path | 角色 | 请求 | 响应 data | 说明 |
 |---|---|---|---|---|---|
 | POST | `/api/issues` | 检查人 | multipart：`title,description,severity,assigneeId,deadline,files` | `IssueDTO` | 校验 assignee 是整改人；status=1；写登记日志；deadline ≥ 今天 |
-| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `updateTime desc`，20/页。**数据隔离：整改人服务端强制 `assigneeId=自己`（客户端参数被覆写）** |
+| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `modifyTime desc`，20/页。**数据隔离：整改人服务端强制 `assigneeId=自己`（客户端参数被覆写）** |
 | GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + logs[]（倒序）；附件字段阶段 4 扩展 | 整改人仅可查看指派给自己的问题（他人问题返回 30009，不泄露存在性） |
 | POST | `/api/issues/{id}/accept` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 1→2 |
 | POST | `/api/issues/{id}/submit` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 2→3（整改说明与佐证放 comment/files） |
 | POST | `/api/issues/{id}/approve` | 任意检查人 | multipart：`comment?,files` | `IssueDTO` | 3→4（验证通过即关闭） |
 | POST | `/api/issues/{id}/reject` | 任意检查人 | multipart：`comment(必填),files` | `IssueDTO` | 3→2，comment 空校验 |
-| PUT | `/api/issues/{id}` | 任意检查人 | `{description,severity,deadline}` | `IssueDTO` | **编辑问题详情**（详情页入口；主题/整改人不可改；已关闭不可编辑）——改时限属于编辑的一种；不改状态与 update_time，写 action=7 日志（变更摘要） |
+| PUT | `/api/issues/{id}` | 任意检查人 | `{description,severity,deadline}` | `IssueDTO` | **编辑问题详情**（详情页入口；主题/整改人不可改；已关闭不可编辑）——改时限属于编辑的一种；不改状态与 modify_time，写 action=7 日志（变更摘要） |
 | POST | `/api/issues/{id}/close` | 任意检查人 | `{comment?}` | `IssueDTO` | **直接关单**（任意未关闭状态→已关闭，关单理由选填），写 action=8 日志 |
 
-**动作接口统一规则**：Service 内校验「当前状态 == 期望前置状态」+「操作者角色/归属」（归属由 `StpUtil.getLoginIdAsLong()` 取得后显式传入），违反抛 `BusinessException`（30xxx）；合法时同事务完成：更新 issue（status、update_time）+ 写 issue_log + 落附件元数据。非法流转（如对已关闭问题 approve）一律拒绝。
+**动作接口统一规则**：Service 内校验「当前状态 == 期望前置状态」+「操作者角色/归属」（归属由 `StpUtil.getLoginIdAsLong()` 取得后显式传入），违反抛 `BusinessException`（30xxx）；合法时同事务完成：更新 issue（status、modify_time）+ 写 issue_log + 落附件元数据。非法流转（如对已关闭问题 approve）一律拒绝。
 
-**排序白名单**（`sortField` → SQL 列）：`title→i.title`，`severity→i.severity`，`status→i.status`，`inspectorName→u1.real_name`，`assigneeName→u2.real_name`，`createTime→i.create_time`，`updateTime→i.update_time`。
+**排序白名单**（`sortField`，共 8 项，防注入）：`title`、`severity`、`status`、`deadline`、`createTime`、`modifyTime` 映射实体列；`inspectorName`/`assigneeName` 为人名列，按显示名（`real_name`，空则回退 `username`）字典序排序——相关子查询取排序键，不在列表 SQL join `sys_user`。
 
 **ErrorCode 分段**：10xxx 系统；20xxx 认证权限（20001 未登录/无效 token（NotLoginException）、20002 无角色权限（NotRoleException））；30xxx 业务（30001 用户名密码错、30002 用户名已存在、30003 用户被引用禁删、30004 非法状态流转、30005 非该问题整改人、30006 退回意见必填、30007 参数非法、30008 附件超限/类型不符、30009 问题不存在…）。
 
@@ -237,19 +237,18 @@ demo/
 │   └── src/main/
 │       ├── java/com/issueloop/
 │       │   ├── IssueLoopApplication.java
-│       │   ├── config/               # MybatisPlusConfig(分页+填充), WebConfig(SPA转发)
+│       │   ├── config/               # MybatisPlusConfig(分页+填充), SpaWebConfig(SPA转发)
 │       │   ├── security/             # SaTokenConfig(SaInterceptor+放行login), StpInterfaceImpl(角色加载), PasswordHasher(jbcrypt)
 │       │   ├── common/               # Result, ErrorCode, BusinessException, GlobalExceptionHandler(含 Sa-Token 异常映射)
 │       │   ├── controller/           # AuthController, UserController, IssueController, AttachmentController
 │       │   ├── service/              # 接口 + impl/（AuthService, UserService, IssueService, AttachmentService）
-│       │   ├── mapper/               # UserMapper, IssueMapper(XML:列表join), IssueLogMapper, AttachmentMapper
+│       │   ├── mapper/               # UserMapper, IssueMapper, IssueLogMapper, AttachmentMapper（均 extends BaseMapper，无 XML）
 │       │   ├── entity/               # User, Issue, IssueLog, Attachment
 │       │   ├── dto/                  # auth/ user/ issue/（请求响应 DTO）
 │       │   └── enums/                # Role, IssueStatus, Severity, LogAction
 │       ├── resources/
 │       │   ├── application.yml       # 数据源(环境变量可覆写)、multipart 10MB、静态资源 file:/app/static、sa-token 配置
 │       │   ├── schema.sql
-│       │   └── mapper/IssueMapper.xml
 │       └── src/test/java/...         # AuthFlowTest, IssueFlowTest(全链路+非法流转+权限), OverdueTest, AttachmentTest
 ├── web/                              # Vue3 前端 + e2e
 │   ├── package.json                  # npm run dev / build / e2e
@@ -265,13 +264,13 @@ demo/
 │       ├── views/                    # LoginView, IssueListView, IssueDetailView, UserManageView
 │       └── components/               # IssueFormDialog(登记), ActionPanel(动作面板), LogTimeline(日志), FileUpload(封装)
 ├── Dockerfile                        # 三阶段：node build web → maven build server → jre 运行
-├── docker-compose.yml                # app 服务, 8080:8080, ./data:/data
+├── docker-compose.yml                # app 服务, 8080:8080, 命名卷 issueloop-data:/data
 ├── build.sh / run.sh                 # docker compose build / up -d 的薄封装（一键构建/运行）
 ├── .gitignore                        # target/ node_modules/ dist/ data/
 └── README.md                         # 结构说明、初始化、构建、运行、测试、默认账号
 ```
 
-**Docker 要点**：`node:20-alpine` 产出 `web/dist` → `maven:3.9-eclipse-temurin-21` 产出 jar → `eclipse-temurin:21-jre` 只带 jar + `dist→/app/static`；`ENV TZ=Asia/Shanghai`、`ENTRYPOINT java -Duser.timezone=Asia/Shanghai -jar app.jar`；数据全部落 `/data`（SQLite + uploads），compose 挂 `./data`。
+**Docker 要点**：`node:20-alpine` 产出 `web/dist` → `maven:3.9-eclipse-temurin-21` 产出 jar → `eclipse-temurin:21-jre` 只带 jar + `dist→/app/static`；`ENV TZ=Asia/Shanghai`、`ENTRYPOINT java -Duser.timezone=Asia/Shanghai -jar app.jar`；数据全部落 `/data`（SQLite + uploads），compose 挂命名卷 `issueloop-data`（不用 `./data` bind-mount：macOS VirtioFS 不支持 WAL 跨进程共享 mmap，见 README）。
 **SPA 路由**：Spring 静态资源 `file:/app/static/` + 通配 controller 把非 `/api`、非静态资源的路径 forward 到 `index.html`（深链 `/issues/3` 刷新不 404）。
 **开发模式**：`mvn spring-boot:run`（8080，库文件 `./data/`）+ `npm run dev`（5173，proxy `/api`）。
 **Sa-Token 配置**（application.yml）：`sa-token: token-name: Authorization`、`token-prefix: Bearer`、`timeout: 86400`、`is-read-cookie: false`、`is-log: false`。
@@ -334,7 +333,7 @@ demo/
 
 ## Migration Plan
 
-Greenfield，无迁移。库文件不存在时由 schema.sql 幂等创建；回滚 = 删 `./data/` 目录重新 `docker compose up`。
+Greenfield，无迁移。库文件不存在时由 schema.sql 幂等创建；回滚 = `docker compose down -v` 清命名卷后重新 `docker compose up -d`。
 
 ## Open Questions
 

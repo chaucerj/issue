@@ -13,5 +13,4 @@ echo "Docker 与 Compose 可用"
 
 echo "== 构建镜像 issueloop:latest（首次构建需下载依赖，约数分钟） =="
 docker compose build
-touch .docker-build-stamp
 echo "✅ 构建完成"

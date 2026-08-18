@@ -20,4 +20,3 @@ data/
 web/test-results/
 web/playwright-report/
 .gstack/
-.docker-build-stamp

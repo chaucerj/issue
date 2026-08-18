@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 一键运行：环境检查 → 端口检查 → 源码更新检查（必要时重建）→ 启动 → 健康等待 → 信息打印
-# 用法: ./run.sh          （源码有更新会自动重新构建）
-#       ./run.sh --force  （强制重建镜像）
+# 一键运行：环境检查 → 端口检查 → 构建 → 启动 → 健康等待 → 信息打印
+# 用法: ./run.sh          （每次构建，未变化的层命中 Docker 缓存，秒级完成）
+#       ./run.sh --force  （--no-cache 强制重建镜像）
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,23 +26,12 @@ else
   echo "8080 空闲"
 fi
 
-echo "== 3/4 源码更新检查 =="
-NEED_BUILD=0
+echo "== 3/4 构建 =="
+# 无条件构建：增量判定交给 Docker 层缓存，未变化的层秒级命中
 if [ "$FORCE" = "--force" ]; then
-  NEED_BUILD=1
-elif ! docker image inspect issueloop:latest > /dev/null 2>&1; then
-  echo "镜像不存在，需要构建"
-  NEED_BUILD=1
-elif [ ! -f .docker-build-stamp ] || [ -n "$(find Dockerfile docker-compose.yml \
-        server/pom.xml server/src web/package.json web/src -newer .docker-build-stamp 2>/dev/null)" ]; then
-  echo "源码有更新，需要重新构建"
-  NEED_BUILD=1
+  docker compose build --no-cache
 else
-  echo "镜像已是最新"
-fi
-if [ "$NEED_BUILD" = "1" ]; then
   docker compose build
-  touch .docker-build-stamp
 fi
 
 echo "== 4/4 启动 =="
