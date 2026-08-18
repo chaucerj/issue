@@ -43,6 +43,13 @@ public class GlobalExceptionHandler {
         return Result.fail(ErrorCode.INVALID_PARAM.getCode(), msg);
     }
 
+    /** multipart 超限（单文件 10MB / 单请求 60MB）→ 30008 */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public Result<Void> handleMaxUpload(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        log.warn("上传超限: {}", e.getMessage());
+        return Result.fail(ErrorCode.ATTACHMENT_REJECTED.getCode(), "附件总大小超过限制（单文件≤10MB）");
+    }
+
     @ExceptionHandler(Exception.class)
     public Result<Void> handleOther(Exception e) {
         log.error("系统异常", e);

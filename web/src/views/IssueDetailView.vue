@@ -29,6 +29,10 @@
             <el-descriptions-item label="描述" :span="2">
               <div class="desc">{{ detail.description }}</div>
             </el-descriptions-item>
+            <el-descriptions-item label="登记附件" :span="2">
+              <AttachmentList v-if="detail.attachments?.length" :attachments="detail.attachments" />
+              <span v-else class="empty">无</span>
+            </el-descriptions-item>
           </el-descriptions>
         </el-card>
       </el-col>
@@ -44,6 +48,7 @@
                 </span>
               </div>
               <div v-if="log.comment" class="comment">{{ log.comment }}</div>
+              <AttachmentList v-if="log.attachments?.length" :attachments="log.attachments" class="log-atts" />
             </el-timeline-item>
           </el-timeline>
         </el-card>
@@ -51,6 +56,7 @@
     </el-row>
 
     <IssueEditDialog v-model="editVisible" :issue="detail" @success="load" />
+    <IssueActionDialog v-model="actionVisible" :verb="actionVerb" :issue="actionIssue" @success="load" />
   </div>
 </template>
 
@@ -58,7 +64,9 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getIssue } from '../api/issue'
+import IssueActionDialog from '../components/IssueActionDialog.vue'
 import IssueActions from '../components/IssueActions.vue'
+import AttachmentList from '../components/AttachmentList.vue'
 import IssueEditDialog from '../components/IssueEditDialog.vue'
 import { useIssueActions } from '../composables/useIssueActions'
 import { ACTION_MAP, SEVERITY_MAP, STATUS_MAP, type IssueDetail } from '../types'
@@ -66,7 +74,7 @@ import { ACTION_MAP, SEVERITY_MAP, STATUS_MAP, type IssueDetail } from '../types
 const route = useRoute()
 const router = useRouter()
 const detail = ref<IssueDetail | null>(null)
-const { editVisible, handleAction } = useIssueActions(() => load())
+const { editVisible, handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions(() => load())
 
 const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
 
@@ -112,5 +120,11 @@ onMounted(load)
   margin-top: 4px;
   color: var(--el-text-color-regular);
   font-size: 13px;
+}
+.log-atts {
+  margin-top: 6px;
+}
+.empty {
+  color: var(--el-text-color-secondary);
 }
 </style>

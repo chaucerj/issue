@@ -18,6 +18,8 @@ public class IssueLogDTO {
     private Integer fromStatus;
     private Integer toStatus;
     private String comment;
+    /** 该次操作附带的附件 */
+    private java.util.List<AttachmentDTO> attachments;
     @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 }

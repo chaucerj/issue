@@ -6,11 +6,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
- * 问题登记：登记时一并指派整改人 + 截止日期，提交即生成整改单（状态=待整改）。
+ * 问题登记（multipart/form-data 表单绑定）：登记时一并指派整改人 + 截止时间，附件可选。
  */
 @Data
 public class CreateIssueRequest {
@@ -22,7 +25,6 @@ public class CreateIssueRequest {
     @NotBlank(message = "描述不能为空")
     private String description;
 
-    /** 1一般 2严重 3紧急 */
     @NotNull(message = "严重程度必选")
     @Min(value = 1, message = "严重程度非法")
     @Max(value = 3, message = "严重程度非法")
@@ -31,7 +33,10 @@ public class CreateIssueRequest {
     @NotNull(message = "整改责任人必选")
     private Long assigneeId;
 
-    @NotNull(message = "整改截止日期必选")
-    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @NotNull(message = "整改截止时间必填")
+    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime deadline;
+
+    /** 可选附件（0..N） */
+    private List<MultipartFile> files;
 }

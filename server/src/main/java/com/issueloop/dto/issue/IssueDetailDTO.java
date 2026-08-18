@@ -28,4 +28,6 @@ public class IssueDetailDTO {
     @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
     private List<IssueLogDTO> logs;
+    /** 登记附件（基本信息区展示，同时也在登记日志条目中） */
+    private List<AttachmentDTO> attachments;
 }

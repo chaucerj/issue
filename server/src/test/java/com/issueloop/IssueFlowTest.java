@@ -95,8 +95,10 @@ class IssueFlowTest {
     }
 
     private JsonNode register(JsonNode body) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/issues").header("Authorization", "Bearer " + inspectorToken())
-                        .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+        var builder = (org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder)
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/issues");
+        body.fields().forEachRemaining(e -> builder.param(e.getKey(), e.getValue().asText()));
+        MvcResult result = mockMvc.perform(builder.header("Authorization", "Bearer " + inspectorToken()))
                 .andExpect(status().isOk()).andReturn();
         return om.readTree(result.getResponse().getContentAsString());
     }
@@ -161,8 +163,10 @@ class IssueFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
                 .get("data").get("token").asText();
-        mockMvc.perform(post("/api/issues").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content(registerBody().toString()))
+        var rb = (org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder)
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/issues");
+        registerBody().fields().forEachRemaining(e -> rb.param(e.getKey(), e.getValue().asText()));
+        mockMvc.perform(rb.header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
 
@@ -222,10 +226,12 @@ class IssueFlowTest {
     }
 
     private JsonNode action(String token, long issueId, String verb, JsonNode body) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/issues/" + issueId + "/" + verb)
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body == null ? "{}" : body.toString()))
+        var builder = (org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder)
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/issues/" + issueId + "/" + verb);
+        if (body != null && body.hasNonNull("comment")) {
+            builder.param("comment", body.get("comment").asText());
+        }
+        MvcResult result = mockMvc.perform(builder.header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andReturn();
         return om.readTree(result.getResponse().getContentAsString());
     }
@@ -332,14 +338,15 @@ class IssueFlowTest {
         action(t1, id, "accept", null);
         action(t1, id, "submit", null);
         // 整改人不能 通过/退回/关单/编辑 → 403（注解角色门）
-        mockMvc.perform(post("/api/issues/" + id + "/approve").header("Authorization", "Bearer " + t1)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/issues/" + id + "/approve").header("Authorization", "Bearer " + t1))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/issues/" + id + "/reject").header("Authorization", "Bearer " + t1)
-                        .contentType(MediaType.APPLICATION_JSON).content(commentBody("x").toString()))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/issues/" + id + "/reject").param("comment", "x")
+                        .header("Authorization", "Bearer " + t1))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/issues/" + id + "/close").header("Authorization", "Bearer " + t1)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/issues/" + id + "/close").header("Authorization", "Bearer " + t1))
                 .andExpect(status().isForbidden());
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/api/issues/" + id).header("Authorization", "Bearer " + t1)

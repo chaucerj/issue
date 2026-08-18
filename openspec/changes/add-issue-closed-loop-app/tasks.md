@@ -31,11 +31,11 @@
 
 ## 4. 附件（specs: attachment）
 
-- [ ] 4.1 `AttachmentService`：扩展名白名单（图片/pdf/doc(x)/xls(x)/txt）+ 大小 ≤10MB + content-type 复核；UUID 存 `/data/uploads`；元数据同事务入库；失败清理已写文件
-- [ ] 4.2 动作接口接入 `files` part（登记/接收/提交/通过/退回均可带附件）
-- [ ] 4.3 `AttachmentController`：`GET /api/attachments/{id}`（默认 inline 预览，`?download=true` 下载，RFC5987 文件名）
-- [ ] 4.4 集成测试 `AttachmentTest`：上传→下载内容一致；>10MB 与白名单外类型被拒（30xxx）
-- [ ] 4.5 **verify**：`mvn test` 全绿；提交 git
+- [x] 4.1 `AttachmentService`：扩展名白名单（图片/pdf/doc(x)/xls(x)/txt）+ 大小 ≤10MB + content-type 复核；UUID 存 `/data/uploads`；元数据同事务入库；失败清理已写文件
+- [x] 4.2 动作接口接入 `files` part（登记/接收/提交/通过/退回 multipart 化；编辑/关单保持 JSON）
+- [x] 4.3 `AttachmentController`：`GET /api/attachments/{id}`（默认 inline 预览，`?download=true` 下载，RFC5987 文件名）
+- [x] 4.4 集成测试 `AttachmentTest`：上传→下载内容一致；>10MB 与白名单外类型被拒（30xxx）
+- [x] 4.5 **verify**：`mvn test` 全绿；提交 git
 
 ## 5. 前端（specs: 全部 UI 落地）
 

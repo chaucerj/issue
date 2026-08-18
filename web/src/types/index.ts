@@ -40,11 +40,23 @@ export interface IssueLogItem {
   toStatus: number | null
   comment: string | null
   createTime: string
+  attachments: AttachmentItem[]
+}
+
+export interface AttachmentItem {
+  id: number
+  logId: number
+  originalName: string
+  fileSize: number
+  contentType: string | null
+  uploaderId: number
+  createTime: string
 }
 
 export interface IssueDetail extends IssueListItem {
   description: string
   logs: IssueLogItem[]
+  attachments: AttachmentItem[]
 }
 
 export type TagType = 'info' | 'primary' | 'warning' | 'success' | 'danger'

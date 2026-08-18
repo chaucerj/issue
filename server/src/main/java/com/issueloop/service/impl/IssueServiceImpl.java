@@ -57,10 +57,11 @@ public class IssueServiceImpl implements IssueService {
     private final IssueMapper issueMapper;
     private final IssueLogMapper issueLogMapper;
     private final UserMapper userMapper;
+    private final com.issueloop.service.AttachmentService attachmentService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO create(Long operatorId, CreateIssueRequest request) {
+    public IssueListDTO create(Long operatorId, CreateIssueRequest request, java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         User inspector = requireUser(operatorId);
         User assignee = requireRectifier(request.getAssigneeId());
         if (!request.getDeadline().isAfter(LocalDateTime.now())) {
@@ -78,7 +79,8 @@ public class IssueServiceImpl implements IssueService {
         issue.setDeadline(request.getDeadline());
         issueMapper.insert(issue);
 
-        insertLog(issue, inspector, LogAction.REGISTER, null, IssueStatus.PENDING_RECTIFY.getCode(), null);
+        IssueLog registerLog = insertLog(issue, inspector, LogAction.REGISTER, null, IssueStatus.PENDING_RECTIFY.getCode(), null);
+        attachmentService.saveFiles(issue.getId(), registerLog.getId(), inspector.getId(), files);
         log.info("问题登记成功: issueId={}, inspectorId={}, assigneeId={}, deadline={}",
                 issue.getId(), inspector.getId(), assignee.getId(), request.getDeadline());
         return reloadDto(issue);
@@ -172,38 +174,47 @@ public class IssueServiceImpl implements IssueService {
                         .orderByDesc(IssueLog::getId))
                 .stream().map(this::toLogDto).toList();
         dto.setLogs(logs);
+
+        // 附件按 logId 归组：登记日志的附件进基本信息区，全部附件挂到对应日志条目
+        Map<Long, List<com.issueloop.dto.issue.AttachmentDTO>> byLog = attachmentService.listByIssue(issueId)
+                .stream().collect(Collectors.groupingBy(com.issueloop.dto.issue.AttachmentDTO::getLogId));
+        logs.forEach(l -> l.setAttachments(byLog.getOrDefault(l.getId(), List.of())));
+        dto.setAttachments(logs.stream()
+                .filter(l -> l.getAction() != null && l.getAction() == LogAction.REGISTER.getCode())
+                .findFirst().map(l -> l.getAttachments() == null ? List.<com.issueloop.dto.issue.AttachmentDTO>of() : l.getAttachments())
+                .orElse(List.of()));
         return dto;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO accept(Long operatorId, Long issueId, String comment) {
+    public IssueListDTO accept(Long operatorId, Long issueId, String comment, java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         return transition(operatorId, issueId, IssueStatus.PENDING_RECTIFY, IssueStatus.RECTIFYING,
-                LogAction.ACCEPT, comment, true);
+                LogAction.ACCEPT, comment, true, files);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO submit(Long operatorId, Long issueId, String comment) {
+    public IssueListDTO submit(Long operatorId, Long issueId, String comment, java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         return transition(operatorId, issueId, IssueStatus.RECTIFYING, IssueStatus.PENDING_VERIFY,
-                LogAction.SUBMIT, comment, true);
+                LogAction.SUBMIT, comment, true, files);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO approve(Long operatorId, Long issueId, String comment) {
+    public IssueListDTO approve(Long operatorId, Long issueId, String comment, java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         return transition(operatorId, issueId, IssueStatus.PENDING_VERIFY, IssueStatus.CLOSED,
-                LogAction.APPROVE, comment, false);
+                LogAction.APPROVE, comment, false, files);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO reject(Long operatorId, Long issueId, String comment) {
+    public IssueListDTO reject(Long operatorId, Long issueId, String comment, java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         if (!StringUtils.hasText(comment)) {
             throw new BusinessException(ErrorCode.REJECT_COMMENT_REQUIRED);
         }
         return transition(operatorId, issueId, IssueStatus.PENDING_VERIFY, IssueStatus.RECTIFYING,
-                LogAction.REJECT, comment, false);
+                LogAction.REJECT, comment, false, files);
     }
 
     @Override
@@ -253,7 +264,8 @@ public class IssueServiceImpl implements IssueService {
      * 状态机统一流转：前置状态 + （被指派整改人）归属双校验 → 更新 issue（status + update_time 仅此时写）+ 写日志。
      */
     private IssueListDTO transition(Long operatorId, Long issueId, IssueStatus expected, IssueStatus target,
-                                    LogAction action, String comment, boolean assigneeOnly) {
+                                    LogAction action, String comment, boolean assigneeOnly,
+                                    java.util.List<org.springframework.web.multipart.MultipartFile> files) {
         Issue issue = requireIssue(issueId);
         User operator = requireUser(operatorId);
         if (assigneeOnly && (operator.getRole() != Role.RECTIFIER.getCode()
@@ -266,7 +278,8 @@ public class IssueServiceImpl implements IssueService {
         issue.setStatus(target.getCode());
         issue.setUpdateTime(LocalDateTime.now());
         issueMapper.updateById(issue);
-        insertLog(issue, operator, action, expected.getCode(), target.getCode(), comment);
+        IssueLog actionLog = insertLog(issue, operator, action, expected.getCode(), target.getCode(), comment);
+        attachmentService.saveFiles(issue.getId(), actionLog.getId(), operator.getId(), files);
         log.info("问题状态流转: issueId={}, {} -> {}, action={}, operatorId={}",
                 issueId, expected.getCode(), target.getCode(), action.name(), operatorId);
         return reloadDto(issue);
@@ -306,7 +319,7 @@ public class IssueServiceImpl implements IssueService {
         return dto;
     }
 
-    private void insertLog(Issue issue, User operator, LogAction action, Integer fromStatus, Integer toStatus, String comment) {
+    private IssueLog insertLog(Issue issue, User operator, LogAction action, Integer fromStatus, Integer toStatus, String comment) {
         IssueLog logEntry = new IssueLog();
         logEntry.setIssueId(issue.getId());
         logEntry.setOperatorId(operator.getId());
@@ -316,6 +329,7 @@ public class IssueServiceImpl implements IssueService {
         logEntry.setToStatus(toStatus);
         logEntry.setComment(comment);
         issueLogMapper.insert(logEntry);
+        return logEntry;
     }
 
     private Issue requireIssue(Long issueId) {

@@ -93,6 +93,7 @@
     />
 
     <IssueFormDialog v-model="dialogVisible" @success="reload" />
+    <IssueActionDialog v-model="actionVisible" :verb="actionVerb" :issue="actionIssue" @success="load" />
   </div>
 </template>
 
@@ -100,6 +101,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { pageIssues, rectifierOptions } from '../api/issue'
+import IssueActionDialog from '../components/IssueActionDialog.vue'
 import IssueActions from '../components/IssueActions.vue'
 import IssueFormDialog from '../components/IssueFormDialog.vue'
 import { useIssueActions } from '../composables/useIssueActions'
@@ -127,7 +129,7 @@ const query = reactive({
   sortOrder: undefined as 'asc' | 'desc' | undefined,
 })
 
-const { handleAction } = useIssueActions(() => load())
+const { handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions(() => load())
 const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
 
 const load = async () => {

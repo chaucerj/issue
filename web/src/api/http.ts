@@ -13,6 +13,10 @@ http.interceptors.request.use((config) => {
 
 http.interceptors.response.use(
   (res) => {
+    // blob 响应（附件预览/下载）无信封，直接透传
+    if (res.config.responseType === 'blob') {
+      return res.data
+    }
     const body = res.data
     if (body.code !== 0) {
       ElMessage.error(body.message || '请求失败')

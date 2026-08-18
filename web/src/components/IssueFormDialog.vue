@@ -19,6 +19,15 @@
           <el-option v-for="u in assignees" :key="u.id" :label="u.realName || u.username" :value="u.id" />
         </el-select>
       </el-form-item>
+      <el-form-item label="附件">
+        <el-upload v-model:file-list="fileList" :auto-upload="false" multiple :limit="5"
+                   :on-exceed="() => ElMessage.warning('单次最多 5 个附件')">
+          <el-button>选择文件</el-button>
+          <template #tip>
+            <div class="el-upload__tip">图片 / pdf / word / excel / txt，单个 ≤10MB，选填</div>
+          </template>
+        </el-upload>
+      </el-form-item>
       <el-form-item label="整改时限" prop="deadline">
         <el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
                         placeholder="整改截止时间（精确到秒）" :disabled-date="disablePast"
@@ -33,18 +42,19 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { reactive, ref, watch } from 'vue'
+import { ElMessage, type FormInstance, type FormRules, type UploadUserFile } from 'element-plus'
 import { createIssue, rectifierOptions } from '../api/issue'
 import type { UserDTO } from '../types'
 
-defineProps<{ modelValue: boolean }>()
+const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
 
 const formRef = ref<FormInstance>()
 const saving = ref(false)
 const assignees = ref<UserDTO[]>([])
 const form = reactive({ title: '', description: '', severity: 1, assigneeId: undefined as number | undefined, deadline: '' })
+const fileList = ref<UploadUserFile[]>([])
 
 const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000 // 日期级禁过去天；当天内过去时刻由后端校验
 const defaultTime = new Date(2000, 0, 1, 18, 0, 0) // 默认 18:00:00
@@ -72,11 +82,16 @@ const reset = () => {
   formRef.value?.resetFields()
 }
 
+watch(() => props.modelValue, (open) => {
+  if (open) fileList.value = []
+})
+
 const save = async () => {
   await formRef.value?.validate()
   saving.value = true
   try {
-    await createIssue({ ...form, assigneeId: form.assigneeId! })
+    const files = fileList.value.map(f => f.raw).filter(f => !!f) as File[]
+    await createIssue({ ...form, assigneeId: form.assigneeId!, files })
     ElMessage.success('登记成功，已生成整改单')
     emit('update:modelValue', false)
     emit('success')

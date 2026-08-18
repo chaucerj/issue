@@ -23,6 +23,7 @@ COPY --from=server /server/target/*.jar app.jar
 COPY --from=web /web/dist /app/static
 ENV TZ=Asia/Shanghai \
     SPRING_DATASOURCE_URL=jdbc:sqlite:/data/issueloop.db \
+    APP_UPLOAD_DIR=/data/uploads \
     JAVA_OPTS=""
 EXPOSE 8080
 VOLUME /data
