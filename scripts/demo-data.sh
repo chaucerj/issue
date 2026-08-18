@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 生成覆盖状态机所有状态的演示数据（通过真实 API 驱动，可重复执行）
-# 用法: ./scripts/demo-data.sh [API_BASE=http://localhost:8080] [SQLITE_DB=./server/data/issueloop.db]
-#   SQLITE_DB 仅用于把超期那条的截止日期改到昨天（API 禁止过去日期），需本机有 sqlite3
+# 用法: ./scripts/demo-data.sh [API_BASE=http://localhost:8080] [SQLITE_DB=server/data/issueloop.db]
+#   SQLITE_DB 仅本地开发模式直连库文件用；docker 部署下库在命名卷，自动改走容器内 sqlite3
 # 前置：后端需为最新代码（3.3+ 列表筛选 / 3.4 详情与关单），脚本开头会探测旧版本并提示重启。
 set -euo pipefail
+cd "$(dirname "$0")/.." # 锚定仓库根：docker compose 与相对 DB 路径均以此为基准
 BASE="${1:-http://localhost:8080}"
-DB="${2:-./server/data/issueloop.db}"
+DB="${2:-server/data/issueloop.db}"
 
 jget() { python3 -c "import sys,json; d=json.load(sys.stdin); print(d$1)"; }
 
@@ -40,13 +41,20 @@ echo "预检通过"
 DAY14="$(date -v+14d +%F 2>/dev/null || date -d "+14 day" +%F) 18:00:00"
 TODAY=$(date +%F)
 
-reg() { # reg <主题> <严重程度> <整改人token对应的id>
-  api POST /api/issues "$TI" "{\"title\":\"$1\",\"description\":\"演示数据：$1\",\"severity\":$2,\"assigneeId\":$3,\"deadline\":\"$DAY14\"}" | jget "['data']['id']"
+reg() { # reg <主题> <严重程度> <整改人id> —— 登记接口为 multipart（附件功能）
+  local resp code
+  resp=$(curl -s -m 10 -X POST "$BASE/api/issues" -H "Authorization: Bearer $TI" \
+    -F "title=$1" -F "description=演示数据：$1" -F "severity=$2" -F "assigneeId=$3" -F "deadline=$DAY14")
+  code=$(echo "$resp" | jget "['code']" 2>/dev/null || echo parse-error)
+  [ "$code" = "0" ] || die "登记失败: $1 → $resp"
+  echo "$resp" | jget "['data']['id']"
 }
-act() { # act <token> <id> <verb> [comment]
-  local body="{}"
-  [ -n "${4:-}" ] && body=$(printf '{"comment":"%s"}' "$4")
-  api POST "/api/issues/$2/$3" "$1" "$body" > /dev/null
+act() { # act <token> <id> <verb> [comment] —— 动作接口 comment 为 form 参数（附件功能的简化形态）
+  local args=(-s -m 10 -X POST "$BASE/api/issues/$2/$3" -H "Authorization: Bearer $1") resp code
+  [ -n "${4:-}" ] && args+=(-H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "comment=$4")
+  resp=$(curl "${args[@]}")
+  code=$(echo "$resp" | jget "['code']" 2>/dev/null || echo parse-error)
+  [ "$code" = "0" ] || die "动作失败: $2/$3($4) → $resp"
 }
 
 R1_ID=$(api GET "/api/users/options?role=2" "$TI" | jget "['data'][0]['id']")
@@ -75,20 +83,27 @@ act "$T1" "$D1" accept; act "$T1" "$D1" submit "已更换门锁"; act "$TI" "$D1
 D2=$(reg "D2-直接关单·重复登记" 1 "$R1_ID"); act "$TI" "$D2" close "与既有问题重复，直接关单";  echo "已关闭   id=$D2 (检查人直接关单)"
 
 # 造超期数据：必须回溯整条时间链（规则见 docs/test-data-rules.md）
-# 不变量 deadline > create_time：3 天前创建登记/接收、昨天截止 → 已超期 1 天且时间线自洽
-if command -v sqlite3 > /dev/null && [ -f "$DB" ]; then
+# 通道：docker 部署库在命名卷 → 容器内 sqlite3；本地开发回退宿主机直连 $DB
+IN_CONTAINER=0
+docker compose exec -T app true > /dev/null 2>&1 && IN_CONTAINER=1
+sqlex() {
+  if [ "$IN_CONTAINER" = 1 ]; then docker compose exec -T app sqlite3 /data/issueloop.db "$1"
+  else sqlite3 "$DB" "$1"; fi
+}
+if [ "$IN_CONTAINER" = 1 ] || { command -v sqlite3 > /dev/null && [ -f "$DB" ]; }; then
   YESTERDAY=$(date -v-1d +%F 2>/dev/null || date -d "-1 day" +%F)
   D3AGO=$(date -v-3d +%F 2>/dev/null || date -d "-3 day" +%F)
-  sqlite3 "$DB" "UPDATE issue SET create_time='$D3AGO 09:00:00', update_time='$D3AGO 10:30:00', deadline='$YESTERDAY 12:00:00' WHERE id=$B2;
-                UPDATE issue_log SET create_time='$D3AGO 09:00:00' WHERE issue_id=$B2 AND action=1;
-                UPDATE issue_log SET create_time='$D3AGO 10:30:00' WHERE issue_id=$B2 AND action=2;"
+  # 不变量 deadline > create_time：3 天前创建登记/接收、昨天截止 → 已超期 1 天且时间线自洽
+  sqlex "UPDATE issue SET create_time='$D3AGO 09:00:00', update_time='$D3AGO 10:30:00', deadline='$YESTERDAY 12:00:00' WHERE id=$B2;
+         UPDATE issue_log SET create_time='$D3AGO 09:00:00' WHERE issue_id=$B2 AND action=1;
+         UPDATE issue_log SET create_time='$D3AGO 10:30:00' WHERE issue_id=$B2 AND action=2;"
   echo "B2 已回溯为：${D3AGO} 09:00 创建 → ${YESTERDAY} 12:00 截止（超期约 1 天，时间线自洽）"
   # 自检：不允许 deadline <= create_time 的脏数据
-  DIRTY=$(sqlite3 "$DB" "SELECT COUNT(*) FROM issue WHERE deadline <= create_time;")
+  DIRTY=$(sqlex "SELECT COUNT(*) FROM issue WHERE deadline <= create_time;")
   [ "$DIRTY" = "0" ] || die "生成数据含脏数据（deadline<=create_time）${DIRTY} 条，检查造数规则"
   echo "自检通过：无 截止时间<=创建时间 的数据"
 else
-  echo "提示：未找到 $DB 或无 sqlite3，跳过超期造数与自检（规则见 docs/test-data-rules.md）"
+  echo "提示：容器未运行且未找到 $DB / sqlite3，跳过超期造数与自检（规则见 docs/test-data-rules.md）"
 fi
 
 echo

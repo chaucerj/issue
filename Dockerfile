@@ -16,7 +16,9 @@ RUN mvn -q package -DskipTests
 
 # ---------- 阶段 3：运行（单容器托管后端 + 前端静态资源） ----------
 FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+# curl：healthcheck；sqlite3：e2e/演示脚本在容器内回溯时间链造超期数据
+# （macOS bind-mount 下宿主机直写会与容器 JDBC 并发冲突损坏库，见 docs/test-data-rules.md）
+RUN apt-get update && apt-get install -y --no-install-recommends curl sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=server /server/target/*.jar app.jar

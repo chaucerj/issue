@@ -57,5 +57,8 @@ SELECT COUNT(*) FROM issue i JOIN sys_user u ON u.id = i.assignee_id WHERE u.rol
 ## 5. 其他注意
 
 - 优先走 **API 造数**（`demo-data.sh` 的默认做法）——所有不变量由后端校验兜底；SQL 直改仅用于 API 无法表达的回溯场景（§2）。
-- SQLite 直改须在容器运行时注意 WAL 并发，脚本单条短事务即可。
+- SQLite 直改通道：docker 部署下库在**命名卷**（宿主机上没有库文件），必须在容器内执行：
+  `docker compose exec -T app sqlite3 /data/issueloop.db "<SQL>"`；本地开发模式（mvn 直跑）才用宿主机
+  sqlite3 直连 `server/data/issueloop.db`。WAL 的跨进程共享 mmap 在 macOS bind-mount（VirtioFS）上
+  不成立（宿主/容器互看不到对方已提交数据，甚至损坏库），因此部署一律用命名卷，不用 `./data` bind-mount。
 - 旧格式数据（deadline 只有日期）读取按当天 00:00:00 兼容；重新生成数据时应使用完整 `yyyy-MM-dd HH:mm:ss`。

@@ -15,5 +15,9 @@ data/
 # logs & local env
 *.log
 .env
+
+# playwright e2e artifacts
+web/test-results/
+web/playwright-report/
 .gstack/
 .docker-build-stamp

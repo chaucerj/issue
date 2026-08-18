@@ -64,7 +64,8 @@ cat <<'EOF'
 ✅ 问题闭环管理系统已启动
    访问:     http://localhost:8080
    默认账号: inspector / rectifier1 / rectifier2（密码 123456）
-   演示数据: ./scripts/demo-data.sh http://localhost:8080 ./data/issueloop.db
+   演示数据: ./scripts/demo-data.sh
    日志:     docker compose logs -f
-   停止:     docker compose down（数据保留在 ./data/）
+   停止:     docker compose down（数据保留在 Docker 卷 issueloop-data）
+   重置数据: docker compose down -v && docker compose up -d
 EOF

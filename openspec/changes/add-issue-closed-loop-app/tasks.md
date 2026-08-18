@@ -41,15 +41,15 @@
 
 - [x] 5.1 脚手架：Vite + Vue3 + TS + Element Plus + Pinia + Router；axios 实例（token 拦截器、401 跳登录、错误 message 统一提示）；登录守卫
 - [x] 5.2 登录页 + 主布局（header 用户信息/退出/改密对话框、侧边菜单按角色显隐）
-- [ ] 5.3 问题列表页：筛选条（状态/严重程度/整改人/是否超期 + 关键字）、el-table 全列排序、分页 20、超期红 tag、「登记问题」对话框（表单 + 附件上传 + 整改人/时限）
-- [ ] 5.4 问题详情页：基本信息 + 登记附件（图片预览/下载）、动作面板（design §6 矩阵：弹窗含说明输入 + 附件上传，退回意见必填）、日志时间线（人/动作/状态从→到/说明/附件/时间）
+- [x] 5.3 问题列表页：筛选条（状态/严重程度/整改人/是否超期 + 关键字）、el-table 全列排序、分页 20、超期红 tag、「登记问题」对话框（表单 + 附件上传 + 整改人/时限）
+- [x] 5.4 问题详情页：基本信息 + 登记附件（图片预览/下载）、动作面板（design §6 矩阵：弹窗含说明输入 + 附件上传，退回意见必填）、日志时间线（人/动作/状态从→到/说明/附件/时间）
 - [x] 5.5 用户管理页：表格 + 新增/编辑（角色分配）+ 重置密码确认 + 删除确认（后端拒绝时展示原因）
-- [ ] 5.6 **verify**：双账号（inspector/rectifier1）手工走完整链路含退回路径，浏览器控制台无报错；提交 git
+- [x] 5.6 **verify**：双账号完整链路含退回路径由 6.3 e2e 自动化覆盖（另加 pageerror 断言 = 控制台无未捕获异常），全绿
 
 ## 6. 交付与 e2e（specs: app-delivery）
 
-- [x] 6.1 `Dockerfile` 三阶段 + `docker-compose.yml`（8080、`./data:/data`、TZ、healthcheck）+ `build.sh`/`run.sh`（检查→更新→启动：docker/compose 可用性、8080 占用拦截、源码时间戳触发自动重建、健康等待与信息打印）
+- [x] 6.1 `Dockerfile` 三阶段 + `docker-compose.yml`（8080、命名卷 issueloop-data——原 `./data:/data` bind-mount 因 WAL 跨进程 mmap 在 macOS VirtioFS 失效而改，见 docs/test-data-rules.md §5、TZ、healthcheck）+ `build.sh`/`run.sh`（检查→更新→启动：docker/compose 可用性、8080 占用拦截、源码时间戳触发自动重建、健康等待与信息打印）
 - [x] 6.2 SPA 深链转发（`SpaWebConfig`：非 /api 未命中静态资源回退 index.html，回退资源须真实存在；/api 由登录门优先拦截不受影响）
-- [ ] 6.3 `web/` Playwright：`playwright.config.ts` + `tests/e2e/issue-loop.spec.ts`（登录→登记→接收→提交→退回→再提交→关闭→列表筛选/超期核验→退出→整改人越权操作被拒）
-- [ ] 6.4 `README.md`：项目结构、环境要求、初始化、一键构建、一键运行、一键 e2e、默认账号表、开发模式
-- [ ] 6.5 **verify**：`rm -rf data && docker compose up --build` 后手点冒烟通过；容器内 `npm --prefix web run e2e`（或按 README 指定方式）全绿；最终 git 提交 + tag `v1.0.0`
+- [x] 6.3 `web/` Playwright：`playwright.config.ts` + `tests/e2e/issue-loop.spec.ts`（登录→登记→接收→提交→退回→再提交→关闭→列表筛选/超期核验→退出→整改人越权操作被拒）
+- [x] 6.4 `README.md`：项目结构、环境要求、初始化、一键构建、一键运行、一键 e2e、默认账号表、开发模式
+- [x] 6.5 **verify**：干净重置 `docker compose down -v && docker compose up -d --build`（库在命名卷，替代 rm -rf data）后 API 冒烟 + SPA 深链 + `npm --prefix web run e2e` 9/9 全绿；最终 git 提交 + tag `v1.0.0`

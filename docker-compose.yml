@@ -6,10 +6,16 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # SQLite 库文件与附件同卷持久化，重建容器数据不丢
-      - ./data:/data
+      # SQLite 库文件与附件同卷持久化，重建容器数据不丢。
+      # 用命名卷而非 ./data bind-mount：WAL 跨进程依赖 -shm 共享 mmap，
+      # macOS bind-mount（VirtioFS）不支持 → e2e/演示脚本的容器内 sqlite3 读不到
+      # JDBC 已提交数据（docs/test-data-rules.md）。命名卷是容器内原生 ext4，语义完整。
+      - issueloop-data:/data
     environment:
       TZ: Asia/Shanghai
       # 关闭种子账号：APP_SEED_ENABLED=false docker compose up -d
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
     restart: unless-stopped
+
+volumes:
+  issueloop-data:
