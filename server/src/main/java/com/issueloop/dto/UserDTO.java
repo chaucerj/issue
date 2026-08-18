@@ -16,6 +16,7 @@ public class UserDTO {
     private String realName;
     /** {@link com.issueloop.enums.Role} code：1 检查人 / 2 整改人 */
     private Integer role;
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 
     public static UserDTO from(User user) {
