@@ -184,7 +184,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | GET | `/api/auth/me` | 登录 | - | `user`（同上） | 按 `StpUtil.getLoginIdAsLong()` 查库；前端刷新后恢复会话 |
 | POST | `/api/auth/logout` | 登录 | - | - | **服务端真注销**：`StpUtil.logout()` 删会话，原 token 立即失效；前端同时清 localStorage |
 | PUT | `/api/auth/password` | 登录 | `{oldPassword,newPassword}` | - | 自助改密，旧密校验；成功后注销该账号全部会话（Sa-Token `StpUtil.logout(loginId)`），前端清 token 回登录页 |
-| PUT | `/api/auth/profile` | 登录 | `{username,realName}` | `UserDTO` | 个人中心自查自改（username 唯一校验；角色不可自改防提权） |
+| PUT | `/api/auth/profile` | 登录 | `{realName}` | `UserDTO` | 个人中心自查自改**仅姓名**；username 是登录唯一标识不可改（请求携带 username 字段将被忽略），角色不可自改防提权 |
 
 ### 4.2 用户管理 `UserController`（全部 `@SaCheckRole("INSPECTOR")`）
 

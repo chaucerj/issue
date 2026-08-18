@@ -16,5 +16,5 @@ export const changePassword = (data: { oldPassword: string; newPassword: string 
 
 export const me = () => http.get<never, UserDTO>('/auth/me')
 
-export const updateProfile = (data: { username: string; realName?: string }) =>
+export const updateProfile = (data: { realName?: string }) =>
   http.put<never, UserDTO>('/auth/profile', data)

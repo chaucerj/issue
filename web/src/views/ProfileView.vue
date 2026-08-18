@@ -3,13 +3,14 @@
     <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" class="form">
       <el-form-item label="角色">
         <el-tag :type="auth.user?.role === 1 ? 'danger' : 'primary'">{{ ROLE_MAP[auth.user?.role ?? 0] }}</el-tag>
-        <span class="role-hint">角色由检查人在用户管理中分配，不可自行修改</span>
+        <span class="hint">角色由检查人在用户管理中分配，不可自行修改</span>
       </el-form-item>
-      <el-form-item label="用户名" prop="username">
-        <el-input v-model="form.username" maxlength="50" placeholder="3-50 位" />
+      <el-form-item label="用户名">
+        <el-input v-model="form.username" disabled />
+        <span class="hint">登录唯一标识，不可修改</span>
       </el-form-item>
       <el-form-item label="姓名" prop="realName">
-        <el-input v-model="form.realName" maxlength="50" />
+        <el-input v-model="form.realName" maxlength="50" placeholder="展示姓名" />
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
@@ -31,10 +32,7 @@ const saving = ref(false)
 const form = reactive({ username: '', realName: '' })
 
 const rules: FormRules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 50, message: '3-50 位', trigger: 'blur' },
-  ],
+  realName: [{ max: 50, message: '姓名最长 50 字', trigger: 'blur' }],
 }
 
 onMounted(() => {
@@ -46,7 +44,7 @@ const save = async () => {
   await formRef.value?.validate()
   saving.value = true
   try {
-    await updateProfile({ username: form.username, realName: form.realName })
+    await updateProfile({ realName: form.realName })
     await auth.refreshUser()
     ElMessage.success('已保存')
   } catch {
@@ -61,7 +59,7 @@ const save = async () => {
 .profile {
   max-width: 520px;
 }
-.role-hint {
+.hint {
   margin-left: 10px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
