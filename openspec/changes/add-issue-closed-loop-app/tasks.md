@@ -14,11 +14,11 @@
 
 ## 2. 认证与用户管理（specs: auth, user-management）
 
-- [ ] 2.1 `security/`：`SaTokenConfig`（注册 `SaInterceptor` 拦 `/api/**`、放行 `/api/auth/login`）、`StpInterfaceImpl`（查 sys_user.role 映射 Sa-Token 角色名 INSPECTOR/RECTIFIER，实时生效）、`PasswordHasher`（jbcrypt `BCrypt.hashpw/checkpw`）；`GlobalExceptionHandler` 映射 `NotLoginException`→401(20001)、`NotRoleException`→403(20002)
-- [ ] 2.2 `AuthController`：login（`StpUtil.login(id)` 后返回 token + 用户信息）/ me（`StpUtil.getLoginIdAsLong()` 查库）/ logout（`StpUtil.logout()` 服务端真注销）/ PUT password（旧密校验）
-- [ ] 2.3 `UserController`（全 `@SaCheckRole("INSPECTOR")`）：分页列表（keyword/role 筛选）、新增（username 唯一 + 角色分配）、编辑（realName/role）、删除（引用检查拒绝）、reset-password→123456、options 下拉
-- [ ] 2.4 集成测试 `AuthFlowTest`/`UserFlowTest`：登录成败、无 token 401、logout 后原 token 401（真注销）、整改人访问用户管理 403、改密旧密错误拒绝、删被引用用户拒绝
-- [ ] 2.5 **verify**：`mvn test` 全绿；Swagger/手 curl 走一遍 login→me；提交 git
+- [x] 2.1 `security/`：`SaTokenConfig`（注册 `SaInterceptor` 拦 `/api/**`、放行 `/api/auth/login`）、`StpInterfaceImpl`（查 sys_user.role 映射 Sa-Token 角色名 INSPECTOR/RECTIFIER，实时生效）、`PasswordHasher`（jbcrypt `BCrypt.hashpw/checkpw`）；`GlobalExceptionHandler` 映射 `NotLoginException`→401(20001)、`NotRoleException`→403(20002)
+- [x] 2.2 `AuthController`：login（`StpUtil.login(id)` 后返回 token + 用户信息）/ me（`StpUtil.getLoginIdAsLong()` 查库）/ logout（`StpUtil.logout()` 服务端真注销）/ PUT password（旧密校验）
+- [x] 2.3 `UserController`（全 `@SaCheckRole("INSPECTOR")`）：分页列表（keyword/role 筛选）、新增（username 唯一 + 角色分配）、编辑（realName/role）、删除（引用检查拒绝）、reset-password→123456、options 下拉
+- [x] 2.4 集成测试 `AuthFlowTest`/`UserFlowTest`：登录成败、无 token 401、logout 后原 token 401（真注销）、整改人访问用户管理 403、改密旧密错误拒绝、删被引用用户拒绝
+- [x] 2.5 **verify**：`mvn test` 全绿；Swagger/手 curl 走一遍 login→me；提交 git
 
 ## 3. 问题生命周期（specs: issue-lifecycle, issue-query, issue-log）
 
@@ -39,12 +39,11 @@
 
 ## 5. 前端（specs: 全部 UI 落地）
 
-- [ ] 5.1 脚手架：Vite + Vue3 + TS + Element Plus + Pinia + Router；axios 实例（token 拦截器、401 跳登录、错误 message 统一提示）；登录守卫
-      - 备注 2026-08-18：Vite+EP+Pinia+Router 脚手架与 /api 代理已就绪（vue-tsc+build 绿），axios 拦截器与登录守卫待阶段 2 接口联调时补
-- [ ] 5.2 登录页 + 主布局（header 用户信息/退出/改密对话框、侧边菜单按角色显隐）
+- [x] 5.1 脚手架：Vite + Vue3 + TS + Element Plus + Pinia + Router；axios 实例（token 拦截器、401 跳登录、错误 message 统一提示）；登录守卫
+- [x] 5.2 登录页 + 主布局（header 用户信息/退出/改密对话框、侧边菜单按角色显隐）
 - [ ] 5.3 问题列表页：筛选条（状态/严重程度/整改人/是否超期 + 关键字）、el-table 全列排序、分页 20、超期红 tag、「登记问题」对话框（表单 + 附件上传 + 整改人/时限）
 - [ ] 5.4 问题详情页：基本信息 + 登记附件（图片预览/下载）、动作面板（design §6 矩阵：弹窗含说明输入 + 附件上传，退回意见必填）、日志时间线（人/动作/状态从→到/说明/附件/时间）
-- [ ] 5.5 用户管理页：表格 + 新增/编辑（角色分配）+ 重置密码确认 + 删除确认（后端拒绝时展示原因）
+- [x] 5.5 用户管理页：表格 + 新增/编辑（角色分配）+ 重置密码确认 + 删除确认（后端拒绝时展示原因）
 - [ ] 5.6 **verify**：双账号（inspector/rectifier1）手工走完整链路含退回路径，浏览器控制台无报错；提交 git
 
 ## 6. 交付与 e2e（specs: app-delivery）

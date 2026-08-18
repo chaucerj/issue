@@ -194,7 +194,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | PUT | `/api/users/{id}` | `{realName,role}` | `UserDTO` | username 不可改；改角色实时生效（StpInterface 查库） |
 | DELETE | `/api/users/{id}` | - | - | 有关联 issue → 30xxx 拒绝 |
 | PUT | `/api/users/{id}/reset-password` | - | - | 重置为 `123456` |
-| GET | `/api/users/options` | `role`（可空） | `[{id,realName,username,role}]` | 下拉选项（登记表单/筛选用，不分页） |
+| GET | `/api/users/options` | `role`（可空） | `[{id,realName,username,role}]` | 下拉选项（登记表单/筛选用，不分页）。权限：登录即可（列表筛选对所有角色开放，设计修订自"仅检查人"） |
 
 ### 4.3 问题 `IssueController`
 

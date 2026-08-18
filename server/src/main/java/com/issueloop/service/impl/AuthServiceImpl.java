@@ -1,0 +1,69 @@
+package com.issueloop.service.impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.issueloop.common.BusinessException;
+import com.issueloop.common.ErrorCode;
+import com.issueloop.dto.UserDTO;
+import com.issueloop.dto.auth.ChangePasswordRequest;
+import com.issueloop.dto.auth.LoginResponse;
+import com.issueloop.entity.User;
+import com.issueloop.mapper.UserMapper;
+import com.issueloop.security.PasswordHasher;
+import com.issueloop.service.AuthService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+
+    private final UserMapper userMapper;
+    private final PasswordHasher passwordHasher;
+
+    @Override
+    public LoginResponse login(String username, String password) {
+        User user = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if (user == null || !passwordHasher.matches(password, user.getPassword())) {
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
+        }
+        StpUtil.login(user.getId());
+        log.info("用户登录成功: userId={}, username={}", user.getId(), user.getUsername());
+        return LoginResponse.of(StpUtil.getTokenValue(), UserDTO.from(user));
+    }
+
+    @Override
+    public UserDTO currentUser(Long operatorId) {
+        User user = userMapper.selectById(operatorId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        return UserDTO.from(user);
+    }
+
+    @Override
+    public void logout() {
+        Object loginId = StpUtil.getLoginIdDefaultNull();
+        StpUtil.logout();
+        log.info("用户退出登录: userId={}", loginId);
+    }
+
+    @Override
+    public void changePassword(Long operatorId, ChangePasswordRequest request) {
+        User user = userMapper.selectById(operatorId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        if (!passwordHasher.matches(request.getOldPassword(), user.getPassword())) {
+            throw new BusinessException(ErrorCode.OLD_PASSWORD_MISMATCH);
+        }
+        User update = new User();
+        update.setId(user.getId());
+        update.setPassword(passwordHasher.hash(request.getNewPassword()));
+        userMapper.updateById(update);
+        log.info("用户修改密码: userId={}", user.getId());
+    }
+}

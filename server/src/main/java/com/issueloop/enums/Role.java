@@ -11,6 +11,10 @@ public enum Role {
     INSPECTOR(1, "检查人"),
     RECTIFIER(2, "整改人");
 
+    /** Sa-Token 角色名（@SaCheckRole 用） */
+    public static final String INSPECTOR_NAME = "INSPECTOR";
+    public static final String RECTIFIER_NAME = "RECTIFIER";
+
     private final int code;
     private final String desc;
 

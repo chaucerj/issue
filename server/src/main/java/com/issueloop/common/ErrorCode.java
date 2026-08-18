@@ -22,7 +22,8 @@ public enum ErrorCode {
     INVALID_PARAM(30007, "参数非法"),
     ATTACHMENT_REJECTED(30008, "附件超过大小限制或类型不允许"),
     ISSUE_NOT_FOUND(30009, "问题不存在"),
-    USER_NOT_FOUND(30010, "用户不存在");
+    USER_NOT_FOUND(30010, "用户不存在"),
+    OLD_PASSWORD_MISMATCH(30011, "旧密码错误");
 
     private final int code;
     private final String message;

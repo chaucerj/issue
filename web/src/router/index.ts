@@ -1,15 +1,49 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-// 底座占位路由：登录/列表/详情/用户管理在阶段 2/5 落地
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+    },
+    {
       path: '/',
-      name: 'home',
-      component: () => import('../views/HomeView.vue'),
+      component: () => import('../layouts/AppLayout.vue'),
+      redirect: '/issues',
+      children: [
+        {
+          path: 'issues',
+          name: 'issues',
+          component: () => import('../views/IssueListView.vue'),
+          meta: { title: '问题列表' },
+        },
+        {
+          path: 'users',
+          name: 'users',
+          component: () => import('../views/UserManageView.vue'),
+          meta: { title: '用户管理', roles: [1] },
+        },
+      ],
     },
   ],
+})
+
+/** 登录守卫：直接读 localStorage，避免与 pinia/api 的循环依赖 */
+router.beforeEach((to) => {
+  const token = localStorage.getItem('token')
+  const user = JSON.parse(localStorage.getItem('user') || 'null')
+  if (!token && to.path !== '/login') {
+    return { path: '/login' }
+  }
+  if (token && to.path === '/login') {
+    return { path: '/' }
+  }
+  const roles = to.meta.roles as number[] | undefined
+  if (roles && (!user || !roles.includes(user.role))) {
+    return { path: '/' }
+  }
 })
 
 export default router
