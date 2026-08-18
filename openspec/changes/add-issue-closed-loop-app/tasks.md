@@ -22,7 +22,7 @@
 
 ## 3. 问题生命周期（specs: issue-lifecycle, issue-query, issue-log）
 
-- [ ] 3.1 `IssueService` 登记事务：校验 assignee 为整改人、deadline ≥ 今天 → 建 issue(status=1) + REGISTER 日志（同事务）
+- [x] 3.1 `IssueService` 登记事务：校验 assignee 为整改人、deadline ≥ 今天 → 建 issue(status=1) + REGISTER 日志（同事务）；附带 GET /api/issues 基础分页（join 人名 + Java 实时超期标记），筛选/排序/详情留 3.3/3.4
 - [ ] 3.2 四动作 + 改时限：Service 内「前置状态 + 角色/归属」双校验（违者 `BusinessException`，含退回意见必填），同事务更新 issue（status + update_time 仅此时写）+ 写日志
 - [ ] 3.3 `IssueMapper.xml` 列表查询：join 双 user 取名、动态 where（status/severity/assigneeId/overdue/keyword LIKE 主题+描述）、排序白名单拼接、MP 分页
 - [ ] 3.4 详情：基本信息 + 登记 log 的附件 + 全部日志（倒序，含各自附件）

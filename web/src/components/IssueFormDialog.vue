@@ -1,0 +1,87 @@
+<template>
+  <el-dialog :model-value="modelValue" title="登记问题" width="560px" @update:model-value="emit('update:modelValue', $event)" @open="loadAssignees" @closed="reset">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form-item label="主题" prop="title">
+        <el-input v-model="form.title" maxlength="200" show-word-limit placeholder="问题主题" />
+      </el-form-item>
+      <el-form-item label="描述" prop="description">
+        <el-input v-model="form.description" type="textarea" :rows="4" placeholder="问题详细描述" />
+      </el-form-item>
+      <el-form-item label="严重程度" prop="severity">
+        <el-radio-group v-model="form.severity">
+          <el-radio :value="1">一般</el-radio>
+          <el-radio :value="2">严重</el-radio>
+          <el-radio :value="3">紧急</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="整改责任人" prop="assigneeId">
+        <el-select v-model="form.assigneeId" placeholder="选择整改人" style="width: 100%">
+          <el-option v-for="u in assignees" :key="u.id" :label="u.realName || u.username" :value="u.id" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="整改时限" prop="deadline">
+        <el-date-picker v-model="form.deadline" type="date" value-format="YYYY-MM-DD"
+                        placeholder="整改截止日期" :disabled-date="disablePast" style="width: 100%" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="emit('update:modelValue', false)">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="save">提交登记</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { createIssue, rectifierOptions } from '../api/issue'
+import type { UserDTO } from '../types'
+
+defineProps<{ modelValue: boolean }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
+
+const formRef = ref<FormInstance>()
+const saving = ref(false)
+const assignees = ref<UserDTO[]>([])
+const form = reactive({ title: '', description: '', severity: 1, assigneeId: undefined as number | undefined, deadline: '' })
+
+const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000 // 允许今天
+
+const rules: FormRules = {
+  title: [
+    { required: true, message: '请输入主题', trigger: 'blur' },
+    { max: 200, message: '主题最长 200 字', trigger: 'blur' },
+  ],
+  description: [{ required: true, message: '请输入描述', trigger: 'blur' }],
+  severity: [{ required: true, message: '请选择严重程度', trigger: 'change' }],
+  assigneeId: [{ required: true, message: '请选择整改责任人', trigger: 'change' }],
+  deadline: [{ required: true, message: '请选择整改截止日期', trigger: 'change' }],
+}
+
+const loadAssignees = async () => {
+  try {
+    assignees.value = await rectifierOptions()
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+const reset = () => {
+  formRef.value?.resetFields()
+}
+
+const save = async () => {
+  await formRef.value?.validate()
+  saving.value = true
+  try {
+    await createIssue({ ...form, assigneeId: form.assigneeId! })
+    ElMessage.success('登记成功，已生成整改单')
+    emit('update:modelValue', false)
+    emit('success')
+  } catch {
+    // 拦截器已提示
+  } finally {
+    saving.value = false
+  }
+}
+</script>
