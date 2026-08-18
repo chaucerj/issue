@@ -1,0 +1,10 @@
+.git
+data
+server/target
+web/node_modules
+web/dist
+openspec
+docs
+*.log
+.docker-build-stamp
+.claude

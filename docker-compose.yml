@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    image: issueloop:latest
+    container_name: issueloop
+    ports:
+      - "8080:8080"
+    volumes:
+      # SQLite 库文件与附件同卷持久化，重建容器数据不丢
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 关闭种子账号：APP_SEED_ENABLED=false docker compose up -d
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+    restart: unless-stopped

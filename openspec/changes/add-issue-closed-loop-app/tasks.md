@@ -48,8 +48,8 @@
 
 ## 6. 交付与 e2e（specs: app-delivery）
 
-- [ ] 6.1 `Dockerfile` 三阶段 + `docker-compose.yml`（8080、`./data:/data`、TZ）+ `build.sh`/`run.sh`
-- [ ] 6.2 SPA 深链转发（非 `/api` → index.html）
+- [x] 6.1 `Dockerfile` 三阶段 + `docker-compose.yml`（8080、`./data:/data`、TZ、healthcheck）+ `build.sh`/`run.sh`（检查→更新→启动：docker/compose 可用性、8080 占用拦截、源码时间戳触发自动重建、健康等待与信息打印）
+- [x] 6.2 SPA 深链转发（`SpaWebConfig`：非 /api 未命中静态资源回退 index.html，回退资源须真实存在；/api 由登录门优先拦截不受影响）
 - [ ] 6.3 `web/` Playwright：`playwright.config.ts` + `tests/e2e/issue-loop.spec.ts`（登录→登记→接收→提交→退回→再提交→关闭→列表筛选/超期核验→退出→整改人越权操作被拒）
 - [ ] 6.4 `README.md`：项目结构、环境要求、初始化、一键构建、一键运行、一键 e2e、默认账号表、开发模式
 - [ ] 6.5 **verify**：`rm -rf data && docker compose up --build` 后手点冒烟通过；容器内 `npm --prefix web run e2e`（或按 README 指定方式）全绿；最终 git 提交 + tag `v1.0.0`

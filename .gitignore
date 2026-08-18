@@ -16,3 +16,4 @@ data/
 *.log
 .env
 .gstack/
+.docker-build-stamp
