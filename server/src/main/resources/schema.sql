@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS issue_log (
   issue_id      INTEGER NOT NULL,
   operator_id   INTEGER NOT NULL,
   operator_name TEXT    NOT NULL,                        -- 快照（审计不可变）
-  action        INTEGER NOT NULL CHECK (action IN (1,2,3,4,5,6)),      -- 1登记 2接收 3提交 4通过 5退回 6改时限
+  action        INTEGER NOT NULL CHECK (action IN (1,2,3,4,5,6,7,8)),  -- 1登记 2接收 3提交 4通过 5退回 6改时限(遗留) 7编辑 8关单
   from_status   INTEGER,                                 -- 登记时为 NULL
   to_status     INTEGER,                                 -- 修改时限(6)时为 NULL
   comment       TEXT,                                    -- 退回(5)时应用层必填

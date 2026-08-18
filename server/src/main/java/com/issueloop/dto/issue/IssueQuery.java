@@ -1,0 +1,19 @@
+package com.issueloop.dto.issue;
+
+import lombok.Data;
+
+/**
+ * 列表查询条件（orderColumn 由 Service 白名单生成后传入，防注入）。
+ */
+@Data
+public class IssueQuery {
+
+    private Integer status;
+    private Integer severity;
+    private Long assigneeId;
+    private Boolean overdue;
+    private String keyword;
+    /** 排序字段（白名单键，Service 映射为实体字段方法引用） */
+    private String sortField;
+    private String sortOrder;
+}

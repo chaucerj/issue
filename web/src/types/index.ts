@@ -31,6 +31,22 @@ export interface IssueListItem {
   updateTime: string
 }
 
+export interface IssueLogItem {
+  id: number
+  operatorId: number
+  operatorName: string
+  action: number
+  fromStatus: number | null
+  toStatus: number | null
+  comment: string | null
+  createTime: string
+}
+
+export interface IssueDetail extends IssueListItem {
+  description: string
+  logs: IssueLogItem[]
+}
+
 export type TagType = 'info' | 'primary' | 'warning' | 'success' | 'danger'
 
 export const STATUS_MAP: Record<number, { label: string; type: TagType }> = {
@@ -44,4 +60,15 @@ export const SEVERITY_MAP: Record<number, { label: string; type: TagType }> = {
   1: { label: '一般', type: 'info' },
   2: { label: '严重', type: 'warning' },
   3: { label: '紧急', type: 'danger' },
+}
+
+export const ACTION_MAP: Record<number, { label: string; type: TagType }> = {
+  1: { label: '登记', type: 'info' },
+  2: { label: '接收', type: 'primary' },
+  3: { label: '提交整改', type: 'warning' },
+  4: { label: '验证通过', type: 'success' },
+  5: { label: '退回', type: 'danger' },
+  6: { label: '修改时限', type: 'info' },
+  7: { label: '编辑', type: 'info' },
+  8: { label: '关单', type: 'success' },
 }

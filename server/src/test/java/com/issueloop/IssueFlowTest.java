@@ -32,11 +32,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 问题登记与整改单生成：校验、事务写入（issue + 登记日志）、基础列表。
+ * 问题登记与状态机：校验、事务写入、列表筛选/排序、详情。
+ * 每次运行使用独立 SQLite 文件（target/ 下，gitignore），避免跨运行数据累计破坏计数断言。
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/test-issue.db")
+@SpringBootTest
 @AutoConfigureMockMvc
 class IssueFlowTest {
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void freshDb(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url",
+                () -> "jdbc:sqlite:target/test-issue-" + System.currentTimeMillis() + ".db");
+    }
 
     @Autowired MockMvc mockMvc;
     @Autowired UserMapper userMapper;
@@ -132,7 +139,7 @@ class IssueFlowTest {
     @Test
     void registerRejectsUnknownAssignee() throws Exception {
         JsonNode resp = register(registerBody().put("assigneeId", 999999L));
-        assertEquals(30007, resp.get("code").asInt());
+        assertEquals(30010, resp.get("code").asInt(), "未知整改人 → 用户不存在");
     }
 
     @Test
@@ -322,44 +329,178 @@ class IssueFlowTest {
         long id = newIssue("角色门_" + suffix);
         action(t1, id, "accept", null);
         action(t1, id, "submit", null);
-        // 整改人不能通过 / 退回 / 改时限 → 403（注解角色门）
+        // 整改人不能 通过/退回/关单/编辑 → 403（注解角色门）
         mockMvc.perform(post("/api/issues/" + id + "/approve").header("Authorization", "Bearer " + t1)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/issues/" + id + "/reject").header("Authorization", "Bearer " + t1)
                         .contentType(MediaType.APPLICATION_JSON).content(commentBody("x").toString()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/issues/" + id + "/deadline").header("Authorization", "Bearer " + t1)
+        mockMvc.perform(post("/api/issues/" + id + "/close").header("Authorization", "Bearer " + t1)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/issues/" + id).header("Authorization", "Bearer " + t1)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(om.createObjectNode().put("deadline", LocalDate.now().plusDays(9).toString()).toString()))
+                        .content(om.createObjectNode().put("description", "x").put("severity", 1)
+                                .put("deadline", LocalDate.now().plusDays(9).toString()).toString()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void changeDeadlineKeepsStatusAndUpdateTime() throws Exception {
+    void editIssueDetailKeepsStatusAndUpdateTime() throws Exception {
         String ti = inspectorToken();
         String t1 = tokenFor("rectifier1");
-        long id = newIssue("改时限_" + suffix);
+        long id = newIssue("编辑前_" + suffix);
         action(t1, id, "accept", null);
         Issue before = issueMapper.selectById(id);
 
-        JsonNode resp = action(ti, id, "deadline",
-                om.createObjectNode().put("deadline", LocalDate.now().plusDays(15).toString()));
+        JsonNode resp = put(ti, id, om.createObjectNode()
+                .put("description", "更新后的描述")
+                .put("severity", 3)
+                .put("deadline", LocalDate.now().plusDays(15).toString()));
         assertEquals(0, resp.get("code").asInt());
 
         Issue after = issueMapper.selectById(id);
-        assertEquals(2, after.getStatus(), "改时限不改状态");
-        assertEquals(before.getUpdateTime(), after.getUpdateTime(), "改时限不更新列表更新时间");
+        assertEquals(2, after.getStatus(), "编辑不改状态");
+        assertEquals(before.getUpdateTime(), after.getUpdateTime(), "编辑不更新列表更新时间");
+        assertEquals("编辑前_" + suffix, after.getTitle(), "主题不可改，保持原值");
+        assertEquals("更新后的描述", after.getDescription());
+        assertEquals(3, after.getSeverity());
         assertEquals(LocalDate.now().plusDays(15), after.getDeadline());
 
         var lastLog = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
                 .eq(IssueLog::getIssueId, id).orderByDesc(IssueLog::getId)).get(0);
-        assertEquals(6, lastLog.getAction());
+        assertEquals(7, lastLog.getAction());
         assertNull(lastLog.getFromStatus());
         assertNull(lastLog.getToStatus());
+        assertTrue(lastLog.getComment().contains("描述"));
 
-        // 过去日期被拒
-        assertEquals(30007, action(ti, id, "deadline",
-                om.createObjectNode().put("deadline", LocalDate.now().minusDays(1).toString())).get("code").asInt());
+        // 过去日期被拒；已关闭不可编辑；整改人 403
+        assertEquals(30007, put(ti, id, om.createObjectNode()
+                .put("description", "x").put("severity", 1)
+                .put("deadline", LocalDate.now().minusDays(1).toString())).get("code").asInt());
+        action(t1, id, "submit", null);
+        action(ti, id, "approve", null);
+        assertEquals(30004, put(ti, id, om.createObjectNode()
+                .put("description", "y").put("severity", 1)
+                .put("deadline", LocalDate.now().plusDays(3).toString())).get("code").asInt());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/issues/" + id).header("Authorization", "Bearer " + t1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.createObjectNode().put("description", "z").put("severity", 1)
+                                .put("deadline", LocalDate.now().plusDays(3).toString()).toString()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void closeIssueFromAnyNonClosedState() throws Exception {
+        String ti = inspectorToken();
+        long id = newIssue("关单_" + suffix);
+        assertEquals(1, issueMapper.selectById(id).getStatus());
+
+        JsonNode resp = action(ti, id, "close", commentBody("误登记，直接关单"));
+        assertEquals(0, resp.get("code").asInt());
+        assertEquals(4, resp.get("data").get("status").asInt());
+
+        var lastLog = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
+                .eq(IssueLog::getIssueId, id).orderByDesc(IssueLog::getId)).get(0);
+        assertEquals(8, lastLog.getAction());
+        assertEquals(1, lastLog.getFromStatus());
+        assertEquals(4, lastLog.getToStatus());
+
+        // 重复关单 → 30004
+        assertEquals(30004, action(ti, id, "close", null).get("code").asInt());
+    }
+
+    @Test
+    void pageFiltersAndSorts() throws Exception {
+        String ti = inspectorToken();
+        String t2 = tokenFor("rectifier2");
+        long idA = newIssue("筛选甲_" + suffix);                                        // severity2 rectifier1
+        JsonNode resp = register(registerBody()
+                .put("title", "筛选乙_" + suffix)
+                .put("severity", 3)
+                .put("assigneeId", userByName("rectifier2").getId())
+                .put("deadline", LocalDate.now().plusDays(5).toString()));
+        long idB = resp.get("data").get("id").asLong();
+        // 造一条超期
+        Issue od = new Issue();
+        od.setTitle("筛选超期_" + suffix);
+        od.setDescription("desc");
+        od.setSeverity(1);
+        od.setStatus(2);
+        od.setInspectorId(inspectorId);
+        od.setAssigneeId(rectifier1Id);
+        od.setDeadline(LocalDate.now().minusDays(2));
+        issueMapper.insert(od);
+
+        // 状态筛选（待整改）：组合唯一关键字避免历史数据干扰
+        String p1Resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("status", "1").param("keyword", "筛选甲").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, om.readTree(p1Resp).get("data").get("total").asInt());
+        assertEquals(idA, om.readTree(p1Resp).get("data").get("records").get(0).get("id").asLong());
+        // 严重程度=3 + 关键字 → 只有乙
+        String p2Resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("severity", "3").param("keyword", "筛选乙").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, om.readTree(p2Resp).get("data").get("total").asInt());
+        assertEquals(idB, om.readTree(p2Resp).get("data").get("records").get(0).get("id").asLong());
+        // 整改人筛选（rectifier2 + 关键字）
+        String p3Resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("assigneeId", String.valueOf(userByName("rectifier2").getId()))
+                        .param("keyword", "筛选乙").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, om.readTree(p3Resp).get("data").get("total").asInt());
+        // 超期筛选 + 关键字 → 命中超期那条
+        String p4Resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("overdue", "true").param("keyword", "筛选超期").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, om.readTree(p4Resp).get("data").get("total").asInt());
+        assertEquals("筛选超期_" + suffix, om.readTree(p4Resp).get("data").get("records").get(0).get("title").asText());
+        // 超期=false + 关键字 → 不含超期那条
+        String p5Resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("overdue", "false").param("keyword", "筛选超期").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(0, om.readTree(p5Resp).get("data").get("total").asInt());
+        // 排序：title 升序第一条 < 最后一条；非法排序字段回退默认不报错
+        String sorted = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("sortField", "title").param("sortOrder", "asc").param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode recs = om.readTree(sorted).get("data").get("records");
+        assertTrue(recs.get(0).get("title").asText().compareTo(recs.get(recs.size() - 1).get("title").asText()) <= 0);
+        mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
+                        .param("sortField", "hacker; DROP TABLE issue"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void detailReturnsLogsDescending() throws Exception {
+        String ti = inspectorToken();
+        String t1 = tokenFor("rectifier1");
+        long id = newIssue("详情_" + suffix);
+        action(t1, id, "accept", null);
+        action(t1, id, "submit", commentBody("整改完成"));
+        action(ti, id, "approve", commentBody("验证通过"));
+
+        JsonNode detail = om.readTree(mockMvc.perform(get("/api/issues/" + id)
+                        .header("Authorization", "Bearer " + t1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("data");
+        assertEquals("详情_" + suffix, detail.get("title").asText());
+        assertTrue(detail.get("description").asText().contains("问题描述"));
+        assertEquals("整改人甲", detail.get("assigneeName").asText());
+        assertEquals(4, detail.get("logs").size());
+        assertEquals(4, detail.get("logs").get(0).get("action").asInt(), "倒序：最新在前");
+        assertEquals(1, detail.get("logs").get(3).get("action").asInt());
+        assertEquals("整改人甲", detail.get("logs").get(1).get("operatorName").asText());
+    }
+
+    private JsonNode put(String token, long issueId, JsonNode body) throws Exception {
+        MvcResult result = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/issues/" + issueId).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isOk()).andReturn();
+        return om.readTree(result.getResponse().getContentAsString());
     }
 }

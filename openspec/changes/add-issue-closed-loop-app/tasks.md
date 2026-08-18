@@ -24,8 +24,8 @@
 
 - [x] 3.1 `IssueService` 登记事务：校验 assignee 为整改人、deadline ≥ 今天 → 建 issue(status=1) + REGISTER 日志（同事务）；附带 GET /api/issues 基础分页（join 人名 + Java 实时超期标记），筛选/排序/详情留 3.3/3.4
 - [x] 3.2 四动作 + 改时限：Service 内「前置状态 + 角色/归属」双校验（违者 `BusinessException`，含退回意见必填），同事务更新 issue（status + update_time 仅此时写）+ 写日志；附列表行内动作按钮（角色×状态矩阵）与 scripts/demo-data.sh 状态机演示数据
-- [ ] 3.3 `IssueMapper.xml` 列表查询：join 双 user 取名、动态 where（status/severity/assigneeId/overdue/keyword LIKE 主题+描述）、排序白名单拼接、MP 分页
-- [ ] 3.4 详情：基本信息 + 登记 log 的附件 + 全部日志（倒序，含各自附件）
+- [x] 3.3 列表查询：LambdaQueryWrapper 全 lambda 筛选（超期=lt(deadline,today)+ne(status,4)，零裸 SQL）、排序 SFunction 方法引用白名单、人名 stream 批量填充（2026-08-18 用户指示重写，删除 XML）
+- [x] 3.4 详情：基本信息 + 全部日志倒序（附件字段阶段 4 扩展）；2026-08-18 用户修订：新增 edit(7)/close(8) 动作——编辑仅详情页、只改描述/严重程度/时限，检查人可直接关单
 - [ ] 3.5 集成测试 `IssueFlowTest`：全链路 登记→接收→提交→退回→再提交→通过关闭；非法流转（重复接收/对已关闭 approve/退回缺意见）、非被指派整改人操作、检查人尝试接收 全部被拒；`OverdueTest`：构造过期 deadline 验证 overdue 筛选与已关闭不超期
 - [ ] 3.6 **verify**：`mvn test` 全绿（状态机与权限测试用例数 ≥ 10）；提交 git
 

@@ -1,11 +1,18 @@
 package com.issueloop.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.issueloop.common.BusinessException;
 import com.issueloop.common.ErrorCode;
 import com.issueloop.dto.issue.CreateIssueRequest;
+import com.issueloop.dto.issue.EditIssueRequest;
+import com.issueloop.dto.issue.IssueDetailDTO;
 import com.issueloop.dto.issue.IssueListDTO;
+import com.issueloop.dto.issue.IssueLogDTO;
+import com.issueloop.dto.issue.IssueQuery;
 import com.issueloop.entity.Issue;
 import com.issueloop.entity.IssueLog;
 import com.issueloop.entity.User;
@@ -24,11 +31,29 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class IssueServiceImpl implements IssueService {
+
+    /**
+     * 排序白名单（防注入）：前端 sortField → 实体字段方法引用。
+     * 人名列按所属人 id 聚类排序（同一人的问题排在一起），不在 SQL 层 join 人名。
+     */
+    private static final Map<String, SFunction<Issue, ?>> SORT_FIELDS = Map.of(
+            "title", Issue::getTitle,
+            "severity", Issue::getSeverity,
+            "status", Issue::getStatus,
+            "deadline", Issue::getDeadline,
+            "createTime", Issue::getCreateTime,
+            "updateTime", Issue::getUpdateTime,
+            "inspectorName", Issue::getInspectorId,
+            "assigneeName", Issue::getAssigneeId);
 
     private final IssueMapper issueMapper;
     private final IssueLogMapper issueLogMapper;
@@ -38,10 +63,7 @@ public class IssueServiceImpl implements IssueService {
     @Transactional(rollbackFor = Exception.class)
     public IssueListDTO create(Long operatorId, CreateIssueRequest request) {
         User inspector = requireUser(operatorId);
-        User assignee = userMapper.selectById(request.getAssigneeId());
-        if (assignee == null || assignee.getRole() != Role.RECTIFIER.getCode()) {
-            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改责任人必须为整改人角色");
-        }
+        User assignee = requireRectifier(request.getAssigneeId());
         if (request.getDeadline().isBefore(LocalDate.now())) {
             throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止日期不能早于今天");
         }
@@ -59,14 +81,87 @@ public class IssueServiceImpl implements IssueService {
         insertLog(issue, inspector, LogAction.REGISTER, null, IssueStatus.PENDING_RECTIFY.getCode(), null);
         log.info("问题登记成功: issueId={}, inspectorId={}, assigneeId={}, deadline={}",
                 issue.getId(), inspector.getId(), assignee.getId(), request.getDeadline());
-        return toDto(issue, displayName(inspector), displayName(assignee));
+        return reloadDto(issue);
     }
 
     @Override
-    public IPage<IssueListDTO> page(long page, long size) {
-        Page<IssueListDTO> result = issueMapper.selectIssuePage(Page.of(page, size));
-        result.getRecords().forEach(this::fillOverdue);
-        return result;
+    public IPage<IssueListDTO> page(long page, long size, IssueQuery query) {
+        LambdaQueryWrapper<Issue> wrapper = Wrappers.lambdaQuery(Issue.class)
+                .eq(query.getStatus() != null, Issue::getStatus, query.getStatus())
+                .eq(query.getSeverity() != null, Issue::getSeverity, query.getSeverity())
+                .eq(query.getAssigneeId() != null, Issue::getAssigneeId, query.getAssigneeId());
+        if (Boolean.TRUE.equals(query.getOverdue())) {
+            wrapper.and(w -> w.lt(Issue::getDeadline, LocalDate.now())
+                    .ne(Issue::getStatus, IssueStatus.CLOSED.getCode()));
+        } else if (Boolean.FALSE.equals(query.getOverdue())) {
+            wrapper.and(w -> w.ge(Issue::getDeadline, LocalDate.now())
+                    .or().eq(Issue::getStatus, IssueStatus.CLOSED.getCode()));
+        }
+        if (StringUtils.hasText(query.getKeyword())) {
+            wrapper.and(w -> w.like(Issue::getTitle, query.getKeyword())
+                    .or().like(Issue::getDescription, query.getKeyword()));
+        }
+        SFunction<Issue, ?> column = SORT_FIELDS.getOrDefault(
+                StringUtils.hasText(query.getSortField()) ? query.getSortField() : "updateTime",
+                SORT_FIELDS.get("updateTime"));
+        boolean asc = "asc".equalsIgnoreCase(query.getSortOrder());
+        wrapper.orderBy(true, asc, column).orderByDesc(Issue::getId);
+
+        Page<Issue> result = issueMapper.selectPage(Page.of(page, size), wrapper);
+        // 人名不进 SQL：stream 批量取用户后内存填充
+        Set<Long> userIds = result.getRecords().stream()
+                .flatMap(i -> java.util.stream.Stream.of(i.getInspectorId(), i.getAssigneeId()))
+                .collect(Collectors.toSet());
+        Map<Long, String> names = userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(User::getId, this::displayName));
+        Page<IssueListDTO> converted = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        converted.setRecords(result.getRecords().stream().map(i -> {
+            IssueListDTO dto = new IssueListDTO();
+            dto.setId(i.getId());
+            dto.setTitle(i.getTitle());
+            dto.setSeverity(i.getSeverity());
+            dto.setStatus(i.getStatus());
+            dto.setInspectorId(i.getInspectorId());
+            dto.setInspectorName(names.getOrDefault(i.getInspectorId(), ""));
+            dto.setAssigneeId(i.getAssigneeId());
+            dto.setAssigneeName(names.getOrDefault(i.getAssigneeId(), ""));
+            dto.setDeadline(i.getDeadline());
+            dto.setCreateTime(i.getCreateTime());
+            dto.setUpdateTime(i.getUpdateTime());
+            fillOverdue(dto);
+            return dto;
+        }).toList());
+        return converted;
+    }
+
+    @Override
+    public IssueDetailDTO detail(Long issueId) {
+        Issue issue = requireIssue(issueId);
+        User inspector = userMapper.selectById(issue.getInspectorId());
+        User assignee = userMapper.selectById(issue.getAssigneeId());
+        IssueDetailDTO dto = new IssueDetailDTO();
+        dto.setId(issue.getId());
+        dto.setTitle(issue.getTitle());
+        dto.setDescription(issue.getDescription());
+        dto.setSeverity(issue.getSeverity());
+        dto.setStatus(issue.getStatus());
+        dto.setInspectorId(issue.getInspectorId());
+        dto.setInspectorName(inspector != null ? displayName(inspector) : "");
+        dto.setAssigneeId(issue.getAssigneeId());
+        dto.setAssigneeName(assignee != null ? displayName(assignee) : "");
+        dto.setDeadline(issue.getDeadline());
+        dto.setCreateTime(issue.getCreateTime());
+        dto.setUpdateTime(issue.getUpdateTime());
+        dto.setOverdue(issue.getDeadline() != null
+                && issue.getStatus() != IssueStatus.CLOSED.getCode()
+                && issue.getDeadline().isBefore(LocalDate.now()));
+
+        List<IssueLogDTO> logs = issueLogMapper.selectList(new LambdaQueryWrapper<IssueLog>()
+                        .eq(IssueLog::getIssueId, issueId)
+                        .orderByDesc(IssueLog::getId))
+                .stream().map(this::toLogDto).toList();
+        dto.setLogs(logs);
+        return dto;
     }
 
     @Override
@@ -102,18 +197,43 @@ public class IssueServiceImpl implements IssueService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public IssueListDTO changeDeadline(Long operatorId, Long issueId, LocalDate deadline) {
+    public IssueListDTO edit(Long operatorId, Long issueId, EditIssueRequest request) {
         Issue issue = requireIssue(issueId);
         User operator = requireUser(operatorId);
-        if (deadline.isBefore(LocalDate.now())) {
+        if (issue.getStatus() == IssueStatus.CLOSED.getCode()) {
+            throw new BusinessException(ErrorCode.INVALID_TRANSITION, "已关闭的问题不可编辑");
+        }
+        if (request.getDeadline().isBefore(LocalDate.now())) {
             throw new BusinessException(ErrorCode.INVALID_PARAM, "整改截止日期不能早于今天");
         }
-        issue.setDeadline(deadline);
-        // 注意：不改状态、不写 update_time（列表更新时间 = 最后一次状态变化时间）
+
+        String changes = describeChanges(issue, request);
+        issue.setDescription(request.getDescription());
+        issue.setSeverity(request.getSeverity());
+        issue.setDeadline(request.getDeadline());
+        // 注意：编辑不改主题、不改状态、不写 update_time（列表更新时间 = 最后一次状态变化时间）；不重新指派
         issueMapper.updateById(issue);
-        insertLog(issue, operator, LogAction.CHANGE_DEADLINE, null, null,
-                "整改时限调整为 " + deadline);
-        log.info("问题时限修改: issueId={}, newDeadline={}, operatorId={}", issueId, deadline, operatorId);
+
+        insertLog(issue, operator, LogAction.EDIT, null, null, changes);
+        log.info("问题编辑: issueId={}, operatorId={}, changes={}", issueId, operatorId, changes);
+        return reloadDto(issue);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public IssueListDTO close(Long operatorId, Long issueId, String comment) {
+        Issue issue = requireIssue(issueId);
+        User operator = requireUser(operatorId);
+        if (issue.getStatus() == IssueStatus.CLOSED.getCode()) {
+            throw new BusinessException(ErrorCode.INVALID_TRANSITION, "问题已关闭，不可重复关单");
+        }
+        int from = issue.getStatus();
+        issue.setStatus(IssueStatus.CLOSED.getCode());
+        issue.setUpdateTime(LocalDateTime.now());
+        issueMapper.updateById(issue);
+        insertLog(issue, operator, LogAction.CLOSE, from, IssueStatus.CLOSED.getCode(),
+                StringUtils.hasText(comment) ? comment : "检查人直接关单");
+        log.info("问题关单: issueId={}, fromStatus={}, operatorId={}", issueId, from, operatorId);
         return reloadDto(issue);
     }
 
@@ -138,6 +258,40 @@ public class IssueServiceImpl implements IssueService {
         log.info("问题状态流转: issueId={}, {} -> {}, action={}, operatorId={}",
                 issueId, expected.getCode(), target.getCode(), action.name(), operatorId);
         return reloadDto(issue);
+    }
+
+    private String describeChanges(Issue old, EditIssueRequest next) {
+        StringBuilder sb = new StringBuilder("编辑：");
+        boolean any = false;
+        if (!old.getDescription().equals(next.getDescription())) {
+            sb.append("描述、");
+            any = true;
+        }
+        if (!old.getSeverity().equals(next.getSeverity())) {
+            sb.append("严重程度、");
+            any = true;
+        }
+        if (!old.getDeadline().equals(next.getDeadline())) {
+            sb.append("截止日期→").append(next.getDeadline()).append("、");
+            any = true;
+        }
+        if (!any) {
+            sb.append("内容无变化");
+        }
+        return sb.toString();
+    }
+
+    private IssueLogDTO toLogDto(IssueLog l) {
+        IssueLogDTO dto = new IssueLogDTO();
+        dto.setId(l.getId());
+        dto.setOperatorId(l.getOperatorId());
+        dto.setOperatorName(l.getOperatorName());
+        dto.setAction(l.getAction());
+        dto.setFromStatus(l.getFromStatus());
+        dto.setToStatus(l.getToStatus());
+        dto.setComment(l.getComment());
+        dto.setCreateTime(l.getCreateTime());
+        return dto;
     }
 
     private void insertLog(Issue issue, User operator, LogAction action, Integer fromStatus, Integer toStatus, String comment) {
@@ -168,6 +322,14 @@ public class IssueServiceImpl implements IssueService {
         return user;
     }
 
+    private User requireRectifier(Long userId) {
+        User user = requireUser(userId);
+        if (user.getRole() != Role.RECTIFIER.getCode()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "整改责任人必须为整改人角色");
+        }
+        return user;
+    }
+
     private void fillOverdue(IssueListDTO dto) {
         dto.setOverdue(dto.getDeadline() != null
                 && dto.getStatus() != IssueStatus.CLOSED.getCode()
@@ -177,21 +339,15 @@ public class IssueServiceImpl implements IssueService {
     private IssueListDTO reloadDto(Issue issue) {
         User inspector = userMapper.selectById(issue.getInspectorId());
         User assignee = userMapper.selectById(issue.getAssigneeId());
-        return toDto(issue,
-                inspector != null ? displayName(inspector) : "",
-                assignee != null ? displayName(assignee) : "");
-    }
-
-    private IssueListDTO toDto(Issue issue, String inspectorName, String assigneeName) {
         IssueListDTO dto = new IssueListDTO();
         dto.setId(issue.getId());
         dto.setTitle(issue.getTitle());
         dto.setSeverity(issue.getSeverity());
         dto.setStatus(issue.getStatus());
         dto.setInspectorId(issue.getInspectorId());
-        dto.setInspectorName(inspectorName);
+        dto.setInspectorName(inspector != null ? displayName(inspector) : "");
         dto.setAssigneeId(issue.getAssigneeId());
-        dto.setAssigneeName(assigneeName);
+        dto.setAssigneeName(assignee != null ? displayName(assignee) : "");
         dto.setDeadline(issue.getDeadline());
         dto.setCreateTime(issue.getCreateTime());
         dto.setUpdateTime(issue.getUpdateTime());

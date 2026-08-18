@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS issue_log (
   issue_id      INTEGER NOT NULL,
   operator_id   INTEGER NOT NULL,
   operator_name TEXT    NOT NULL,                        -- 快照（审计不可变，不 join 实时名）
-  action        INTEGER NOT NULL CHECK (action IN (1,2,3,4,5,6)),
+  action        INTEGER NOT NULL CHECK (action IN (1,2,3,4,5,6,7,8)),
   from_status   INTEGER,                                 -- 登记时为 NULL
   to_status     INTEGER,                                 -- 修改时限(6)时为 NULL
   comment       TEXT,                                    -- 退回(5)时应用层必填
@@ -164,7 +164,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | `Role` | 1=INSPECTOR 检查人，2=RECTIFIER 整改人（Sa-Token 角色名用字符串 `INSPECTOR`/`RECTIFIER`，由 `StpInterfaceImpl` 从 int 映射） |
 | `IssueStatus` | 1=PENDING_RECTIFY 待整改，2=RECTIFYING 整改中，3=PENDING_VERIFY 待验证，4=CLOSED 已关闭 |
 | `Severity` | 1=NORMAL 一般，2=SERIOUS 严重，3=URGENT 紧急 |
-| `LogAction` | 1=REGISTER 登记，2=ACCEPT 接收，3=SUBMIT 提交整改，4=APPROVE 验证通过，5=REJECT 退回，6=CHANGE_DEADLINE 修改时限 |
+| `LogAction` | 1=REGISTER 登记，2=ACCEPT 接收，3=SUBMIT 提交整改，4=APPROVE 验证通过，5=REJECT 退回，6=CHANGE_DEADLINE 修改时限（遗留，已并入编辑），7=EDIT 编辑（描述/严重程度/时限），8=CLOSE 关单 |
 
 ---
 
@@ -203,12 +203,13 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 |---|---|---|---|---|---|
 | POST | `/api/issues` | 检查人 | multipart：`title,description,severity,assigneeId,deadline,files` | `IssueDTO` | 校验 assignee 是整改人；status=1；写登记日志；deadline ≥ 今天 |
 | GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `updateTime desc`，20/页 |
-| GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + 登记附件 + logs[]（倒序，含各日志附件） | - |
+| GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + logs[]（倒序）；附件字段阶段 4 扩展 | - |
 | POST | `/api/issues/{id}/accept` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 1→2 |
 | POST | `/api/issues/{id}/submit` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 2→3（整改说明与佐证放 comment/files） |
 | POST | `/api/issues/{id}/approve` | 任意检查人 | multipart：`comment?,files` | `IssueDTO` | 3→4（验证通过即关闭） |
 | POST | `/api/issues/{id}/reject` | 任意检查人 | multipart：`comment(必填),files` | `IssueDTO` | 3→2，comment 空校验 |
-| POST | `/api/issues/{id}/deadline` | 任意检查人 | `{deadline}` | `IssueDTO` | 不改状态，写 action=6 日志 |
+| PUT | `/api/issues/{id}` | 任意检查人 | `{description,severity,deadline}` | `IssueDTO` | **编辑问题详情**（详情页入口；主题/整改人不可改；已关闭不可编辑）——改时限属于编辑的一种；不改状态与 update_time，写 action=7 日志（变更摘要） |
+| POST | `/api/issues/{id}/close` | 任意检查人 | `{comment?}` | `IssueDTO` | **直接关单**（任意未关闭状态→已关闭，关单理由选填），写 action=8 日志 |
 
 **动作接口统一规则**：Service 内校验「当前状态 == 期望前置状态」+「操作者角色/归属」（归属由 `StpUtil.getLoginIdAsLong()` 取得后显式传入），违反抛 `BusinessException`（30xxx）；合法时同事务完成：更新 issue（status、update_time）+ 写 issue_log + 落附件元数据。非法流转（如对已关闭问题 approve）一律拒绝。
 
@@ -291,10 +292,12 @@ demo/
 
 | 状态 | 任意检查人 | 被指派整改人 |
 |---|---|---|
-| 待整改(1) | 修改时限 | 接收 |
-| 整改中(2) | 修改时限 | 提交整改 |
-| 待验证(3) | 验证通过 / 退回（意见必填）/ 修改时限 | - |
+| 待整改(1) | 关单 / 编辑（详情页） | 接收 |
+| 整改中(2) | 关单 / 编辑（详情页） | 提交整改 |
+| 待验证(3) | 验证通过 / 退回（意见必填）/ 关单 / 编辑（详情页） | - |
 | 已关闭(4) | - | - |
+
+> 2026-08-18 用户修订：独立「修改时限」动作取消，**改时限并入编辑**（编辑仅可改 描述/严重程度/时限，主题与整改人不可改，入口仅在详情页）；新增**直接关单**动作；列表页以页签单独罗列「待接收」任务。
 
 列表行内：超期标红 tag（后端返回实时计算的 `overdue`）；点击主题进详情。中文 UI。
 

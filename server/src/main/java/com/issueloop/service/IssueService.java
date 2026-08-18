@@ -2,17 +2,21 @@ package com.issueloop.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.issueloop.dto.issue.CreateIssueRequest;
+import com.issueloop.dto.issue.EditIssueRequest;
+import com.issueloop.dto.issue.IssueDetailDTO;
 import com.issueloop.dto.issue.IssueListDTO;
-
-import java.time.LocalDate;
+import com.issueloop.dto.issue.IssueQuery;
 
 public interface IssueService {
 
     /** 登记问题并生成整改单（status=待整改）+ 登记日志，同事务 */
     IssueListDTO create(Long operatorId, CreateIssueRequest request);
 
-    /** 基础分页（join 人名 + 实时超期标记）；筛选/排序在 3.3 扩展 */
-    IPage<IssueListDTO> page(long page, long size);
+    /** 分页：状态/严重程度/整改人/是否超期筛选 + 关键字（主题+描述）+ 白名单排序 */
+    IPage<IssueListDTO> page(long page, long size, IssueQuery query);
+
+    /** 详情：基本信息 + 日志时间线（倒序） */
+    IssueDetailDTO detail(Long issueId);
 
     /** 接收：待整改→整改中，仅被指派整改人 */
     IssueListDTO accept(Long operatorId, Long issueId, String comment);
@@ -26,6 +30,9 @@ public interface IssueService {
     /** 退回：待验证→整改中，任意检查人，退回意见必填 */
     IssueListDTO reject(Long operatorId, Long issueId, String comment);
 
-    /** 修改整改时限：不改状态、不更新列表「更新时间」，写 action=6 日志 */
-    IssueListDTO changeDeadline(Long operatorId, Long issueId, LocalDate deadline);
+    /** 编辑问题（检查人，未关闭状态）：内容/严重程度/时限/重新指派；不改状态与更新时间，写 action=7 日志 */
+    IssueListDTO edit(Long operatorId, Long issueId, EditIssueRequest request);
+
+    /** 关单（检查人，任意未关闭状态直接关闭）：写 action=8 日志 */
+    IssueListDTO close(Long operatorId, Long issueId, String comment);
 }

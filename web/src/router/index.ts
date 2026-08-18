@@ -20,6 +20,12 @@ const router = createRouter({
           meta: { title: '问题列表' },
         },
         {
+          path: 'issues/:id',
+          name: 'issue-detail',
+          component: () => import('../views/IssueDetailView.vue'),
+          meta: { title: '问题详情' },
+        },
+        {
           path: 'users',
           name: 'users',
           component: () => import('../views/UserManageView.vue'),

@@ -1,5 +1,5 @@
 import http from './http'
-import type { IssueListItem, PageResult, UserDTO } from '../types'
+import type { IssueDetail, IssueListItem, PageResult, UserDTO } from '../types'
 
 export interface CreateIssuePayload {
   title: string
@@ -9,11 +9,34 @@ export interface CreateIssuePayload {
   deadline: string
 }
 
+export interface IssuePageQuery {
+  page: number
+  size: number
+  status?: number
+  severity?: number
+  assigneeId?: number
+  overdue?: boolean
+  keyword?: string
+  sortField?: string
+  sortOrder?: 'asc' | 'desc'
+}
+
 export const createIssue = (data: CreateIssuePayload) =>
   http.post<never, IssueListItem>('/issues', data)
 
-export const pageIssues = (params: { page: number; size: number }) =>
+export const pageIssues = (params: IssuePageQuery) =>
   http.get<never, PageResult<IssueListItem>>('/issues', { params })
+
+export const getIssue = (id: number) => http.get<never, IssueDetail>(`/issues/${id}`)
+
+export interface EditIssuePayload {
+  description: string
+  severity: number
+  deadline: string
+}
+
+export const editIssue = (id: number, data: EditIssuePayload) =>
+  http.put<never, IssueListItem>(`/issues/${id}`, data)
 
 export const rectifierOptions = () => http.get<never, UserDTO[]>('/users/options', { params: { role: 2 } })
 
@@ -25,6 +48,4 @@ export const acceptIssue = (id: number, comment?: string) => act(id, 'accept', c
 export const submitIssue = (id: number, comment?: string) => act(id, 'submit', comment)
 export const approveIssue = (id: number, comment?: string) => act(id, 'approve', comment)
 export const rejectIssue = (id: number, comment: string) => act(id, 'reject', comment)
-
-export const changeIssueDeadline = (id: number, deadline: string) =>
-  http.post<never, IssueListItem>(`/issues/${id}/deadline`, { deadline })
+export const closeIssue = (id: number, comment?: string) => act(id, 'close', comment)

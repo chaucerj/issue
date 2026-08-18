@@ -13,7 +13,9 @@ public enum LogAction {
     SUBMIT(3, "提交整改"),
     APPROVE(4, "验证通过"),
     REJECT(5, "退回"),
-    CHANGE_DEADLINE(6, "修改时限");
+    CHANGE_DEADLINE(6, "修改时限"),
+    EDIT(7, "编辑"),
+    CLOSE(8, "关单");
 
     private final int code;
     private final String desc;
