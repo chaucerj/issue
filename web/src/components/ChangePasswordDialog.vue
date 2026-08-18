@@ -20,14 +20,18 @@
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { changePassword } from '../api/auth'
+import { useAuthStore } from '../stores/auth'
 
 defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const router = useRouter()
+const auth = useAuthStore()
 const form = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 
 const rules: FormRules = {
@@ -57,8 +61,11 @@ const submit = async () => {
   loading.value = true
   try {
     await changePassword({ oldPassword: form.oldPassword, newPassword: form.newPassword })
-    ElMessage.success('密码修改成功')
+    // 后端已注销该账号全部会话：清本地态并回登录页，用新密码重新登录
     emit('update:modelValue', false)
+    auth.clear()
+    ElMessage.success('密码已修改，请使用新密码重新登录')
+    router.push('/login')
   } catch {
     // 拦截器已提示
   } finally {

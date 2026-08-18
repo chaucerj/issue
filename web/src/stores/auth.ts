@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { login as loginApi, logout as logoutApi } from '../api/auth'
+import { login as loginApi, logout as logoutApi, me as meApi } from '../api/auth'
 import type { UserDTO } from '../types'
 
 export const useAuthStore = defineStore('auth', {
@@ -27,6 +27,11 @@ export const useAuthStore = defineStore('auth', {
         // 服务端注销失败也继续清本地
       }
       this.clear()
+    },
+    /** 拉取最新个人信息（个人中心保存后刷新本地缓存） */
+    async refreshUser() {
+      this.user = await meApi()
+      localStorage.setItem('user', JSON.stringify(this.user))
     },
     clear() {
       this.token = ''

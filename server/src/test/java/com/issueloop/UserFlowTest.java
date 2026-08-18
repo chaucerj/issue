@@ -149,9 +149,22 @@ class UserFlowTest {
     @Test
     void resetPasswordToDefaultThenLogin() throws Exception {
         JsonNode user = createUser("resetpwd");
+        // 该用户先登录拿旧 token
+        String oldLogin = om.createObjectNode().put("username", "resetpwd_" + suffix).put("password", "pass123456").toString();
+        String oldToken = om.readTree(mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(oldLogin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("data").get("token").asText();
+
         mockMvc.perform(put("/api/users/" + user.get("id").asLong() + "/reset-password")
                         .header("Authorization", "Bearer " + inspectorToken()))
                 .andExpect(status().isOk());
+
+        // 被重置账号旧会话立即失效
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
+
+        // 默认密码可登录
         String login = om.createObjectNode().put("username", "resetpwd_" + suffix).put("password", "123456").toString();
         String resp = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

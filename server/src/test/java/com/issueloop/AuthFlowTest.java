@@ -111,7 +111,41 @@ class AuthFlowTest {
         mockMvc.perform(put("/api/auth/password").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(correct))
                 .andExpect(status().isOk());
+        // 改密后该账号全部会话失效：原 token 401，需用新密码重新登录
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
         assertNotEquals("", loginAndGet("chpwd", "newpass1").get("token").asText());
+    }
+
+    @Test
+    void profileSelfUpdateWithRules() throws Exception {
+        newUser("profile", Role.RECTIFIER, "pass123");
+        String token = loginAndGet("profile", "pass123").get("token").asText();
+
+        // 改 username + realName 成功，/me 反映
+        String body = om.createObjectNode().put("username", "profile2_" + suffix).put("realName", "新名字").toString();
+        mockMvc.perform(put("/api/auth/profile").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        String me = mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals("profile2_" + suffix, om.readTree(me).get("data").get("username").asText());
+        assertEquals("新名字", om.readTree(me).get("data").get("realName").asText());
+
+        // 用户名与他人重复被拒
+        newUser("occupied", Role.INSPECTOR, "pass123");
+        String dup = om.createObjectNode().put("username", "occupied_" + suffix).put("realName", "x").toString();
+        String resp = mockMvc.perform(put("/api/auth/profile").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(dup))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(30002, om.readTree(resp).get("code").asInt());
+
+        // 用户名过短被参数校验拦截
+        String short1 = om.createObjectNode().put("username", "ab").put("realName", "x").toString();
+        String invalid = mockMvc.perform(put("/api/auth/profile").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(short1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(30007, om.readTree(invalid).get("code").asInt());
     }
 
     @Test

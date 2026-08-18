@@ -1,5 +1,6 @@
 package com.issueloop.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -92,7 +93,9 @@ public class UserServiceImpl implements UserService {
         update.setId(id);
         update.setPassword(passwordHasher.hash(DEFAULT_PASSWORD));
         userMapper.updateById(update);
-        log.info("密码重置为默认值: userId={}", id);
+        // 被重置账号的全部会话立即失效
+        StpUtil.logout(id);
+        log.info("密码重置为默认值并注销该账号会话: userId={}", id);
     }
 
     @Override

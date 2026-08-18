@@ -25,6 +25,12 @@ const router = createRouter({
           component: () => import('../views/UserManageView.vue'),
           meta: { title: '用户管理', roles: [1] },
         },
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () => import('../views/ProfileView.vue'),
+          meta: { title: '个人中心' },
+        },
       ],
     },
   ],

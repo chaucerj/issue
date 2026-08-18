@@ -6,6 +6,7 @@ import com.issueloop.dto.UserDTO;
 import com.issueloop.dto.auth.ChangePasswordRequest;
 import com.issueloop.dto.auth.LoginRequest;
 import com.issueloop.dto.auth.LoginResponse;
+import com.issueloop.dto.auth.UpdateProfileRequest;
 import com.issueloop.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -44,5 +45,11 @@ public class AuthController {
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         authService.changePassword(StpUtil.getLoginIdAsLong(), request);
         return Result.ok();
+    }
+
+    /** 个人中心：自查自改 username / realName（角色不可自改） */
+    @PutMapping("/profile")
+    public Result<UserDTO> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
+        return Result.ok(authService.updateProfile(StpUtil.getLoginIdAsLong(), request));
     }
 }

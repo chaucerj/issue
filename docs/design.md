@@ -183,7 +183,8 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | POST | `/api/auth/login` | 匿名 | `{username,password}` | `{token, user:{id,username,realName,role}}` | BCrypt checkpw 通过后 `StpUtil.login(id)`，token = `StpUtil.getTokenValue()`；错→30xxx |
 | GET | `/api/auth/me` | 登录 | - | `user`（同上） | 按 `StpUtil.getLoginIdAsLong()` 查库；前端刷新后恢复会话 |
 | POST | `/api/auth/logout` | 登录 | - | - | **服务端真注销**：`StpUtil.logout()` 删会话，原 token 立即失效；前端同时清 localStorage |
-| PUT | `/api/auth/password` | 登录 | `{oldPassword,newPassword}` | - | 自助改密，旧密校验 |
+| PUT | `/api/auth/password` | 登录 | `{oldPassword,newPassword}` | - | 自助改密，旧密校验；成功后注销该账号全部会话（Sa-Token `StpUtil.logout(loginId)`），前端清 token 回登录页 |
+| PUT | `/api/auth/profile` | 登录 | `{username,realName}` | `UserDTO` | 个人中心自查自改（username 唯一校验；角色不可自改防提权） |
 
 ### 4.2 用户管理 `UserController`（全部 `@SaCheckRole("INSPECTOR")`）
 
@@ -193,7 +194,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | POST | `/api/users` | `{username,password,realName,role}` | `UserDTO` | 角色此时分配；username 唯一 |
 | PUT | `/api/users/{id}` | `{realName,role}` | `UserDTO` | username 不可改；改角色实时生效（StpInterface 查库） |
 | DELETE | `/api/users/{id}` | - | - | 有关联 issue → 30xxx 拒绝 |
-| PUT | `/api/users/{id}/reset-password` | - | - | 重置为 `123456` |
+| PUT | `/api/users/{id}/reset-password` | - | - | 重置为 `123456`；被重置账号全部会话立即失效 |
 | GET | `/api/users/options` | `role`（可空） | `[{id,realName,username,role}]` | 下拉选项（登记表单/筛选用，不分页）。权限：登录即可（列表筛选对所有角色开放，设计修订自"仅检查人"） |
 
 ### 4.3 问题 `IssueController`

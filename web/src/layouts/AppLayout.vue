@@ -16,6 +16,7 @@
             <span class="user-name">{{ auth.displayName }}</span>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="profile">个人中心</el-dropdown-item>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
@@ -45,7 +46,9 @@ const auth = useAuthStore()
 const pwdVisible = ref(false)
 
 const onCommand = async (command: string) => {
-  if (command === 'password') {
+  if (command === 'profile') {
+    router.push('/profile')
+  } else if (command === 'password') {
     pwdVisible.value = true
   } else if (command === 'logout') {
     const confirmed = await ElMessageBox.confirm('确定退出登录吗？', '提示', { type: 'warning' })

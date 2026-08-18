@@ -7,6 +7,7 @@ import com.issueloop.common.ErrorCode;
 import com.issueloop.dto.UserDTO;
 import com.issueloop.dto.auth.ChangePasswordRequest;
 import com.issueloop.dto.auth.LoginResponse;
+import com.issueloop.dto.auth.UpdateProfileRequest;
 import com.issueloop.entity.User;
 import com.issueloop.mapper.UserMapper;
 import com.issueloop.security.PasswordHasher;
@@ -64,6 +65,28 @@ public class AuthServiceImpl implements AuthService {
         update.setId(user.getId());
         update.setPassword(passwordHasher.hash(request.getNewPassword()));
         userMapper.updateById(update);
-        log.info("用户修改密码: userId={}", user.getId());
+        // 密码已变：注销该账号全部会话，强制用新密码重新登录
+        StpUtil.logout(user.getId());
+        log.info("用户修改密码并注销全部会话: userId={}", user.getId());
+    }
+
+    @Override
+    public UserDTO updateProfile(Long operatorId, UpdateProfileRequest request) {
+        User user = userMapper.selectById(operatorId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        boolean usernameChanged = !user.getUsername().equals(request.getUsername());
+        if (usernameChanged && userMapper.selectCount(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, request.getUsername())) > 0) {
+            throw new BusinessException(ErrorCode.USERNAME_EXISTS);
+        }
+        User update = new User();
+        update.setId(operatorId);
+        update.setUsername(request.getUsername());
+        update.setRealName(request.getRealName());
+        userMapper.updateById(update);
+        log.info("用户更新个人资料: userId={}, usernameChanged={}", operatorId, usernameChanged);
+        return currentUser(operatorId);
     }
 }
