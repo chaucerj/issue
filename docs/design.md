@@ -47,7 +47,7 @@
 **关键取舍**
 - **Sa-Token 替代「jjwt + 手写拦截器」**：登录门/角色门/注销全部由框架承担——`SaInterceptor` + `@SaCheckLogin`/`@SaCheckRole` + `StpUtil.login/logout`，自研面只剩 `StpInterface` 角色加载一个类。额外收益：①退出是**服务端真注销**（原 JWT 方案做不到）；②角色实时查库（用户改角色立即生效，JWT claim 方案要等 token 过期）。
 - **会话存储用 Sa-Token 默认内存**：demo 单实例可接受，重启需重新登录；升级路径 = Sa-Token 持久化插件（jdbc/redis），风险节有记录。
-- **无 Flyway/Liquibase**：greenfield + 演示库，`schema.sql`（全 `IF NOT EXISTS`，幂等）+ `ApplicationRunner` 空库种子即可。
+- **无 Flyway/Liquibase**：greenfield + 演示库，`schema.sql`（全 `IF NOT EXISTS`，幂等）+ `ApplicationRunner` 空库种子即可。种子为**启动可选项**：`app.seed.enabled`（默认 true，环境变量 `APP_SEED_ENABLED` 可覆写）；开启时也仅在用户表为空时生效，非空库每次启动直接跳过（幂等）。
 
 ---
 

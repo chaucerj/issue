@@ -6,13 +6,16 @@ import com.issueloop.mapper.UserMapper;
 import com.issueloop.security.PasswordHasher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 /**
- * 空库种子：inspector（检查人）+ rectifier1/rectifier2（整改人），密码均 123456。
- * 幂等：用户表非空则跳过；不种示例问题。
+ * 种子账号（可选，默认开启）：
+ * ① app.seed.enabled=false 可整体关闭；
+ * ② 开启时也仅在用户表为空的库上生效（幂等，非空跳过）。
+ * 账号：inspector（检查人）+ rectifier1/rectifier2（整改人），密码均 123456；不种示例问题。
  */
 @Slf4j
 @Component
@@ -22,9 +25,18 @@ public class DataSeeder implements ApplicationRunner {
     private final UserMapper userMapper;
     private final PasswordHasher passwordHasher;
 
+    @Value("${app.seed.enabled:true}")
+    private boolean seedEnabled;
+
     @Override
     public void run(ApplicationArguments args) {
-        if (userMapper.selectCount(null) > 0) {
+        if (!seedEnabled) {
+            log.info("种子账号未启用（app.seed.enabled=false），跳过");
+            return;
+        }
+        Long existing = userMapper.selectCount(null);
+        if (existing != null && existing > 0) {
+            log.info("用户表已有 {} 个账号，跳过种子初始化", existing);
             return;
         }
         String hashed = passwordHasher.hash("123456");

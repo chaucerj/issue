@@ -40,3 +40,8 @@ sa-token:
 
 server:
   port: 8080
+
+app:
+  seed:
+    # 种子账号开关：false 则完全不种（空库启动后无任何账号，需自行准备数据）
+    enabled: ${APP_SEED_ENABLED:true}
