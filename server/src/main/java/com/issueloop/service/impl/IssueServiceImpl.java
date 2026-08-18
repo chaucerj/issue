@@ -85,7 +85,12 @@ public class IssueServiceImpl implements IssueService {
     }
 
     @Override
-    public IPage<IssueListDTO> page(long page, long size, IssueQuery query) {
+    public IPage<IssueListDTO> page(Long operatorId, long page, long size, IssueQuery query) {
+        User operator = requireUser(operatorId);
+        if (operator.getRole() == Role.RECTIFIER.getCode()) {
+            // 数据隔离：整改人只可见自己的整改任务（服务端覆写，防绕过）
+            query.setAssigneeId(operatorId);
+        }
         LambdaQueryWrapper<Issue> wrapper = Wrappers.lambdaQuery(Issue.class)
                 .eq(query.getStatus() != null, Issue::getStatus, query.getStatus())
                 .eq(query.getSeverity() != null, Issue::getSeverity, query.getSeverity())
@@ -135,8 +140,14 @@ public class IssueServiceImpl implements IssueService {
     }
 
     @Override
-    public IssueDetailDTO detail(Long issueId) {
+    public IssueDetailDTO detail(Long operatorId, Long issueId) {
         Issue issue = requireIssue(issueId);
+        User operator = requireUser(operatorId);
+        if (operator.getRole() == Role.RECTIFIER.getCode()
+                && !operator.getId().equals(issue.getAssigneeId())) {
+            // 数据隔离：他人的问题对整改人不可见（不泄露存在性）
+            throw new BusinessException(ErrorCode.ISSUE_NOT_FOUND);
+        }
         User inspector = userMapper.selectById(issue.getInspectorId());
         User assignee = userMapper.selectById(issue.getAssigneeId());
         IssueDetailDTO dto = new IssueDetailDTO();

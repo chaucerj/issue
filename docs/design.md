@@ -202,8 +202,8 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | Method | Path | 角色 | 请求 | 响应 data | 说明 |
 |---|---|---|---|---|---|
 | POST | `/api/issues` | 检查人 | multipart：`title,description,severity,assigneeId,deadline,files` | `IssueDTO` | 校验 assignee 是整改人；status=1；写登记日志；deadline ≥ 今天 |
-| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `updateTime desc`，20/页 |
-| GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + logs[]（倒序）；附件字段阶段 4 扩展 | - |
+| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `updateTime desc`，20/页。**数据隔离：整改人服务端强制 `assigneeId=自己`（客户端参数被覆写）** |
+| GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + logs[]（倒序）；附件字段阶段 4 扩展 | 整改人仅可查看指派给自己的问题（他人问题返回 30009，不泄露存在性） |
 | POST | `/api/issues/{id}/accept` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 1→2 |
 | POST | `/api/issues/{id}/submit` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 2→3（整改说明与佐证放 comment/files） |
 | POST | `/api/issues/{id}/approve` | 任意检查人 | multipart：`comment?,files` | `IssueDTO` | 3→4（验证通过即关闭） |

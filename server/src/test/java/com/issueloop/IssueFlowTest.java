@@ -496,6 +496,46 @@ class IssueFlowTest {
         assertEquals("整改人甲", detail.get("logs").get(1).get("operatorName").asText());
     }
 
+    @Test
+    void rectifierOnlySeesOwnAssignments() throws Exception {
+        String t1 = tokenFor("rectifier1");
+        long mine = newIssue("隔离-甲_" + suffix);
+        long others = register(registerBody()
+                .put("title", "隔离-乙_" + suffix)
+                .put("assigneeId", userByName("rectifier2").getId()))
+                .get("data").get("id").asLong();
+
+        // 整改人1：列表只含自己的
+        String list = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + t1)
+                        .param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String titles = om.readTree(list).get("data").get("records").toString();
+        assertTrue(titles.contains("隔离-甲_" + suffix));
+        assertFalse(titles.contains("隔离-乙_" + suffix));
+
+        // 伪造 assigneeId 查他人 → 服务端覆写，仍只见自己的
+        String spoof = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + t1)
+                        .param("assigneeId", String.valueOf(userByName("rectifier2").getId())).param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(om.readTree(spoof).get("data").get("records").toString().contains("隔离-乙_" + suffix));
+
+        // 整改人1 看他人详情 → 30009（不泄露存在性）
+        assertEquals(30009, om.readTree(mockMvc.perform(get("/api/issues/" + others)
+                        .header("Authorization", "Bearer " + t1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("code").asInt());
+        // 自己的详情可见
+        assertEquals(0, om.readTree(mockMvc.perform(get("/api/issues/" + mine)
+                        .header("Authorization", "Bearer " + t1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("code").asInt());
+
+        // 检查人不受影响：两条都可见且可按整改人筛选
+        String inspList = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + inspectorToken())
+                        .param("size", "50"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String inspTitles = om.readTree(inspList).get("data").get("records").toString();
+        assertTrue(inspTitles.contains("隔离-甲_" + suffix) && inspTitles.contains("隔离-乙_" + suffix));
+    }
+
     private JsonNode put(String token, long issueId, JsonNode body) throws Exception {
         MvcResult result = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/api/issues/" + issueId).header("Authorization", "Bearer " + token)

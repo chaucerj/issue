@@ -19,7 +19,7 @@
           <el-option label="紧急" :value="3" />
         </el-select>
       </el-form-item>
-      <el-form-item label="整改人">
+      <el-form-item v-if="auth.isInspector" label="整改人">
         <el-select v-model="query.assigneeId" placeholder="全部" clearable filterable style="width: 130px">
           <el-option v-for="u in assignees" :key="u.id" :label="u.realName || u.username" :value="u.id" />
         </el-select>

@@ -12,11 +12,14 @@ public interface IssueService {
     /** 登记问题并生成整改单（status=待整改）+ 登记日志，同事务 */
     IssueListDTO create(Long operatorId, CreateIssueRequest request);
 
-    /** 分页：状态/严重程度/整改人/是否超期筛选 + 关键字（主题+描述）+ 白名单排序 */
-    IPage<IssueListDTO> page(long page, long size, IssueQuery query);
+    /**
+     * 分页：状态/严重程度/整改人/是否超期筛选 + 关键字（主题+描述）+ 白名单排序。
+     * 数据隔离：整改人强制只查指派给自己的问题（服务端覆写 assigneeId，防绕过）。
+     */
+    IPage<IssueListDTO> page(Long operatorId, long page, long size, IssueQuery query);
 
-    /** 详情：基本信息 + 日志时间线（倒序） */
-    IssueDetailDTO detail(Long issueId);
+    /** 详情：基本信息 + 日志时间线（倒序）；整改人仅可查看指派给自己的问题 */
+    IssueDetailDTO detail(Long operatorId, Long issueId);
 
     /** 接收：待整改→整改中，仅被指派整改人 */
     IssueListDTO accept(Long operatorId, Long issueId, String comment);

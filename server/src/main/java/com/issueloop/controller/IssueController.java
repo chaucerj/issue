@@ -58,14 +58,14 @@ public class IssueController {
         query.setKeyword(keyword);
         query.setSortField(sortField);
         query.setSortOrder(sortOrder);
-        return Result.ok(issueService.page(page, size, query));
+        return Result.ok(issueService.page(StpUtil.getLoginIdAsLong(), page, size, query));
     }
 
-    /** 问题详情（登录即可）：基本信息 + 日志时间线（倒序） */
+    /** 问题详情：检查人可看全部；整改人仅可看指派给自己的 */
     @SaCheckLogin
     @GetMapping("/{id}")
     public Result<IssueDetailDTO> detail(@PathVariable Long id) {
-        return Result.ok(issueService.detail(id));
+        return Result.ok(issueService.detail(StpUtil.getLoginIdAsLong(), id));
     }
 
     /** 接收（被指派整改人）：待整改 → 整改中 */
