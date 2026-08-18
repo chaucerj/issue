@@ -78,7 +78,19 @@ For multi-step tasks, state a brief plan:
 ```
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+## 5. Parallel Development (Teams Mode)
 
+**When requirements allow parallelization, prefer splitting work into concurrent streams to shorten delivery time.**
+
+- Before coding, assess: can this be decomposed into independent modules with clear interfaces?
+- If yes, propose a split plan (e.g. by layer: controller / service / mapper, or by feature module) and confirm with the user.
+- Each parallel stream must have:
+  - A defined scope (files/modules it owns — no cross-stream edits)
+  - Its own success criteria per §4
+- Shared contracts (DTOs, enums, Result&lt;T&gt;, schema.sql) are defined FIRST, before streams start.
+- Integration conflicts are resolved by the coordinating stream, not by each stream editing the other's code.
+
+**Skip parallel mode when:** the task is trivial, streams would touch the same files, or coordination cost exceeds the time saved.
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

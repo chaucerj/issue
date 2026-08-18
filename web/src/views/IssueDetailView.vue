@@ -35,6 +35,19 @@
             </el-descriptions-item>
           </el-descriptions>
         </el-card>
+
+        <el-card header="整改结果" class="result-card">
+          <template v-if="latestSubmit">
+            <div class="result-head">
+              <el-tag type="warning" size="small">提交整改</el-tag>
+              <span class="operator">{{ latestSubmit.operatorName }}</span>
+              <span class="time">{{ formatTime(latestSubmit.createTime) }}</span>
+            </div>
+            <div class="result-comment">{{ latestSubmit.comment || '（未填写说明）' }}</div>
+            <AttachmentList v-if="latestSubmit.attachments?.length" :attachments="latestSubmit.attachments" />
+          </template>
+          <el-empty v-else description="暂未提交整改结果" :image-size="60" />
+        </el-card>
       </el-col>
       <el-col :span="10">
         <el-card header="处理日志（倒序）">
@@ -48,7 +61,6 @@
                 </span>
               </div>
               <div v-if="log.comment" class="comment">{{ log.comment }}</div>
-              <AttachmentList v-if="log.attachments?.length" :attachments="log.attachments" class="log-atts" />
             </el-timeline-item>
           </el-timeline>
         </el-card>
@@ -69,6 +81,7 @@ import IssueActions from '../components/IssueActions.vue'
 import AttachmentList from '../components/AttachmentList.vue'
 import IssueEditDialog from '../components/IssueEditDialog.vue'
 import { useIssueActions } from '../composables/useIssueActions'
+import { computed } from 'vue'
 import { ACTION_MAP, SEVERITY_MAP, STATUS_MAP, type IssueDetail } from '../types'
 
 const route = useRoute()
@@ -77,6 +90,10 @@ const detail = ref<IssueDetail | null>(null)
 const { editVisible, handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions(() => load())
 
 const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
+
+/** 整改结果 = 最近一次「提交整改」（含退回后重新提交），独立区块展示 */
+const latestSubmit = computed(() =>
+  detail.value?.logs.find(l => l.action === 3) ?? null)
 
 const load = async () => {
   try {
@@ -121,8 +138,22 @@ onMounted(load)
   color: var(--el-text-color-regular);
   font-size: 13px;
 }
-.log-atts {
-  margin-top: 6px;
+.result-card {
+  margin-top: 16px;
+}
+.result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.result-head .time {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.result-comment {
+  white-space: pre-wrap;
+  margin-bottom: 8px;
 }
 .empty {
   color: var(--el-text-color-secondary);
