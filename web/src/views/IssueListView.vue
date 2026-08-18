@@ -126,7 +126,7 @@ const query = reactive({
   overdue: undefined as boolean | undefined,
   keyword: '',
   sortField: undefined as string | undefined,
-  sortOrder: undefined as 'asc' | 'desc' | undefined,
+  asc: undefined as boolean | undefined,
 })
 
 const { handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions()
@@ -165,10 +165,10 @@ const onTabChange = (name: string | number) => {
 const onSortChange = ({ prop, order }: { prop: string; order: string | null }) => {
   if (!order) {
     query.sortField = undefined
-    query.sortOrder = undefined
+    query.asc = undefined
   } else {
     query.sortField = prop
-    query.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+    query.asc = order === 'ascending'
   }
   load()
 }

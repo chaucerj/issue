@@ -120,3 +120,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - 身份在协议层解析（`StpUtil.getLoginIdAsLong()`），Service 接收显式 `operatorId` 参数。
 - 时间格式统一 `LocalDateTime`，超期判定（lambda）：`deadline < now AND status <> 4`，
   精确到秒，无 0 点/23:59:59 歧义；TypeHandler 兼容旧按天数据（补 00:00:00）。
+
+## 编码红线（2026-08-18 评审沉淀）
+
+- Controller 只直绑参数（`@ModelAttribute` / `@RequestBody` / `@PathVariable`），
+  禁止手工逐字段组装查询对象再转传 Service。
+- Service 层禁止魔法值与字符串拼接 SQL：列名、方向、SQL 片段一律命名常量，
+  子句用 `Stream` + `Collectors.joining` 拼装；能走绑定参数的值必须参数化。
+- 方向/开关类参数（如升降序）不用裸字符串（`"asc"`/`"desc"`）：DTO 与接口
+  一律 Boolean 或 Integer（例：`asc=true|false`，缺省降序）；字符串值仅允许
+  出现在协议解析边界一次，不得渗入 Service 比较。

@@ -173,7 +173,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 
 - 认证失败（无/伪/过期 token）→ HTTP 401（`NotLoginException` 映射 20001）；角色不符 → HTTP 403（`NotRoleException` 映射 20002）；业务规则（非法流转、越权操作、删被引用用户、超限附件）→ HTTP 200 + `code=30xxx`（前端按 message 提示）。
 - **携带附件的接口**（登记 + 四个动作）用 `multipart/form-data`：文本字段平铺 + `files`（0..N）；纯数据接口 `application/json`。
-- 排序防注入：`sortField` 走白名单映射，`sortOrder` 仅 `asc|desc`。
+- 排序防注入：`sortField` 走白名单映射；升降序用布尔参数 `asc`（`true|false`，缺省降序），不用字符串方向值。
 
 ### 4.1 认证 `AuthController`
 
@@ -201,7 +201,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | Method | Path | 角色 | 请求 | 响应 data | 说明 |
 |---|---|---|---|---|---|
 | POST | `/api/issues` | 检查人 | multipart：`title,description,severity,assigneeId,deadline,files` | `IssueDTO` | 校验 assignee 是整改人；status=1；写登记日志；deadline ≥ 今天 |
-| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,sortOrder` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `modifyTime desc`，20/页。**数据隔离：整改人服务端强制 `assigneeId=自己`（客户端参数被覆写）** |
+| GET | `/api/issues` | 登录 | `status,severity,assigneeId,overdue(bool),keyword,page,size,sortField,asc(bool)` | 分页 `IssueListDTO`（含 inspectorName/assigneeName/overdue） | keyword LIKE 主题+描述；默认 `modifyTime desc`，20/页。**数据隔离：整改人服务端强制 `assigneeId=自己`（客户端参数被覆写）** |
 | GET | `/api/issues/{id}` | 登录 | - | `IssueDetailDTO` = 基本信息 + logs[]（倒序）；附件字段阶段 4 扩展 | 整改人仅可查看指派给自己的问题（他人问题返回 30009，不泄露存在性） |
 | POST | `/api/issues/{id}/accept` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 1→2 |
 | POST | `/api/issues/{id}/submit` | **被指派整改人** | multipart：`comment?,files` | `IssueDTO` | 2→3（整改说明与佐证放 comment/files） |

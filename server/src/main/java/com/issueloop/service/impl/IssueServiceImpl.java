@@ -127,7 +127,7 @@ public class IssueServiceImpl implements IssueService {
                     .or().like(Issue::getDescription, query.getKeyword()));
         }
         String sortField = StringUtils.hasText(query.getSortField()) ? query.getSortField() : DEFAULT_SORT_FIELD;
-        boolean asc = "asc".equalsIgnoreCase(query.getSortOrder());
+        boolean asc = Boolean.TRUE.equals(query.getAsc());
         String nameSortColumn = NAME_SORT_COLUMNS.get(sortField);
         if (nameSortColumn != null) {
             // 标识符无法绑定参数：列名仅来自白名单、方向仅取常量，Stream 拼装 ORDER BY 子句

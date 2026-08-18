@@ -477,7 +477,7 @@ class IssueFlowTest {
         assertEquals(0, om.readTree(p5Resp).get("data").get("total").asInt());
         // 排序：title 升序第一条 < 最后一条；非法排序字段回退默认不报错
         String sorted = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + ti)
-                        .param("sortField", "title").param("sortOrder", "asc").param("size", "50"))
+                        .param("sortField", "title").param("asc", "true").param("size", "50"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode recs = om.readTree(sorted).get("data").get("records");
         assertTrue(recs.get(0).get("title").asText().compareTo(recs.get(recs.size() - 1).get("title").asText()) <= 0);
@@ -511,7 +511,7 @@ class IssueFlowTest {
         insertIssue(LocalDate.now().plusDays(2), "人名排序甲_" + suffix);
 
         String resp = mockMvc.perform(get("/api/issues").header("Authorization", "Bearer " + inspectorToken())
-                        .param("sortField", "inspectorName").param("sortOrder", "asc")
+                        .param("sortField", "inspectorName").param("asc", "true")
                         .param("keyword", "人名排序").param("size", "50"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         // 分页语义不受人名排序影响：total 仍正确（count 查询剥离 ORDER BY）

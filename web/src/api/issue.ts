@@ -19,7 +19,8 @@ export interface IssuePageQuery {
   overdue?: boolean
   keyword?: string
   sortField?: string
-  sortOrder?: 'asc' | 'desc'
+  /** 升序=true / 降序=false，缺省降序 */
+  asc?: boolean
 }
 
 export const createIssue = (data: CreateIssuePayload) => {
