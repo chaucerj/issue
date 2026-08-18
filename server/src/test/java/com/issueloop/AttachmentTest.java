@@ -2,9 +2,12 @@ package com.issueloop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.issueloop.entity.Attachment;
 import com.issueloop.entity.User;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.issueloop.mapper.AttachmentMapper;
 import com.issueloop.mapper.UserMapper;
+import com.issueloop.service.AttachmentService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,23 +17,28 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 附件：随操作上传（登记/接收）、归属日志、下载内容一致、大小/类型限制、匿名拒绝。
+ * 附件：随操作上传（登记/接收）、归属日志、下载内容一致、大小/类型限制、匿名拒绝、
+ * 下载归属隔离（整改人仅限自己任务）、事务回滚清理已落盘文件。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -38,6 +46,9 @@ class AttachmentTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired UserMapper userMapper;
+    @Autowired AttachmentMapper attachmentMapper;
+    @Autowired AttachmentService attachmentService;
+    @Autowired PlatformTransactionManager txManager;
     final ObjectMapper om = new ObjectMapper();
 
     static String suffix;
@@ -59,12 +70,12 @@ class AttachmentTest {
         suffix = String.valueOf(System.currentTimeMillis());
     }
 
-    private MockMultipartHttpServletRequestBuilder registerBuilder(MockMultipartFile... files) {
+    private MockMultipartHttpServletRequestBuilder registerBuilder(Long assigneeId, MockMultipartFile... files) {
         var b = (MockMultipartHttpServletRequestBuilder) multipart("/api/issues");
         b.param("title", "附件测试_" + suffix)
                 .param("description", "附件流程验证")
                 .param("severity", "2")
-                .param("assigneeId", String.valueOf(rectifier1Id))
+                .param("assigneeId", String.valueOf(assigneeId))
                 .param("deadline", LocalDate.now().plusDays(5) + " 18:00:00");
         for (MockMultipartFile f : files) {
             b.file(f);
@@ -83,7 +94,7 @@ class AttachmentTest {
         MockMultipartFile file1 = new MockMultipartFile("files", "现场照片.png", "image/png", png);
         MockMultipartFile file2 = new MockMultipartFile("files", "说明.txt", "text/plain", txt);
 
-        JsonNode resp = om.readTree(mockMvc.perform(registerBuilder(file1, file2)
+        JsonNode resp = om.readTree(mockMvc.perform(registerBuilder(rectifier1Id, file1, file2)
                         .header("Authorization", "Bearer " + inspectorToken))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertEquals(0, resp.get("code").asInt());
@@ -145,6 +156,62 @@ class AttachmentTest {
 
         // 超限/坏类型后无新增文件（仍 3 个）
         assertEquals(3, Files.list(Path.of(uploadDir)).count());
+    }
+
+    @Test
+    void rectifierCannotDownloadOthersIssueAttachment() throws Exception {
+        String insp = token("inspector");
+        String rect1 = token("rectifier1");
+        String rect2 = token("rectifier2");
+        Long rect2Id = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, "rectifier2")).getId();
+        byte[] png = "isolation-png".getBytes();
+        JsonNode resp = om.readTree(mockMvc.perform(registerBuilder(rect2Id,
+                        new MockMultipartFile("files", "证据.png", "image/png", png))
+                        .header("Authorization", "Bearer " + insp))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(0, resp.get("code").asInt());
+        long issueId = resp.get("data").get("id").asLong();
+        long attId = detail(issueId, insp).get("attachments").get(0).get("id").asLong();
+
+        // 整改人甲下载指派给乙的附件 → 30009（视同不存在，不泄露存在性）
+        JsonNode denied = om.readTree(mockMvc.perform(get("/api/attachments/" + attId)
+                        .header("Authorization", "Bearer " + rect1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(30009, denied.get("code").asInt());
+
+        // 被指派的整改人乙与检查人 → 成功
+        assertArrayEquals(png, mockMvc.perform(get("/api/attachments/" + attId)
+                        .header("Authorization", "Bearer " + rect2))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+        mockMvc.perform(get("/api/attachments/" + attId).header("Authorization", "Bearer " + insp))
+                .andExpect(status().isOk());
+
+        // 清理本用例的文件与元数据，避免影响 fullFlow 的落盘文件计数
+        for (Attachment a : attachmentMapper.selectList(
+                new LambdaQueryWrapper<Attachment>().eq(Attachment::getIssueId, issueId))) {
+            Files.deleteIfExists(Path.of(uploadDir, a.getStoredName()));
+        }
+        attachmentMapper.delete(new LambdaQueryWrapper<Attachment>().eq(Attachment::getIssueId, issueId));
+    }
+
+    @Test
+    void rollbackAfterSaveFilesReturnsCleansWrittenFiles() {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        MockMultipartFile file = new MockMultipartFile("files", "回滚.txt", "text/plain", "rollback".getBytes());
+        List<Attachment> saved = new ArrayList<>();
+        try {
+            tx.executeWithoutResult(status -> {
+                saved.addAll(attachmentService.saveFiles(990001L, 888888L, 1L, List.of(file)));
+                // saveFiles 返回后失败：文件已落盘、元数据已入库，回滚须删文件
+                throw new IllegalStateException("saveFiles 之后失败");
+            });
+            fail("应当触发回滚");
+        } catch (IllegalStateException expected) {
+            Path written = Path.of(uploadDir, saved.get(0).getStoredName());
+            assertFalse(Files.exists(written), "回滚后已落盘文件应被删除");
+            assertTrue(attachmentService.listByIssue(990001L).isEmpty(), "回滚后附件元数据应无残留");
+        }
     }
 
     private String token(String username) throws Exception {

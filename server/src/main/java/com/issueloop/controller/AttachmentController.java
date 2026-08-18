@@ -1,6 +1,7 @@
 package com.issueloop.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.stp.StpUtil;
 import com.issueloop.entity.Attachment;
 import com.issueloop.service.AttachmentService;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class AttachmentController {
     @GetMapping("/{id}")
     public ResponseEntity<Resource> view(@PathVariable Long id,
                                          @RequestParam(required = false, defaultValue = "false") boolean download) {
-        Attachment att = attachmentService.load(id);
+        Attachment att = attachmentService.load(id, StpUtil.getLoginIdAsLong());
         Resource resource = attachmentService.loadAsResource(att);
 
         ContentDisposition disposition = download

@@ -37,7 +37,9 @@ public class AuthController {
     /** 服务端真注销：原 token 立即失效 */
     @PostMapping("/logout")
     public Result<Void> logout() {
-        authService.logout();
+        long operatorId = StpUtil.getLoginIdAsLong();
+        StpUtil.logout();
+        authService.logout(operatorId);
         return Result.ok();
     }
 
@@ -47,7 +49,7 @@ public class AuthController {
         return Result.ok();
     }
 
-    /** 个人中心：自查自改 username / realName（角色不可自改） */
+    /** 个人中心：自查自改 realName（username 与角色不可自改） */
     @PutMapping("/profile")
     public Result<UserDTO> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
         return Result.ok(authService.updateProfile(StpUtil.getLoginIdAsLong(), request));

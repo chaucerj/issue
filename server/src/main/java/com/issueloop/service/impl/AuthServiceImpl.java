@@ -46,10 +46,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void logout() {
-        Object loginId = StpUtil.getLoginIdDefaultNull();
-        StpUtil.logout();
-        log.info("用户退出登录: userId={}", loginId);
+    public void logout(Long operatorId) {
+        log.info("用户退出登录: userId={}", operatorId);
     }
 
     @Override

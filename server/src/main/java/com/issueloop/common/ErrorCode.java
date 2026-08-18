@@ -12,8 +12,8 @@ public enum ErrorCode {
 
     NOT_LOGIN(20001, "未登录或登录已过期"),
     NO_PERMISSION(20002, "无权限执行该操作"),
+    LOGIN_FAILED(20003, "用户名或密码错误"),
 
-    LOGIN_FAILED(30001, "用户名或密码错误"),
     USERNAME_EXISTS(30002, "用户名已存在"),
     USER_REFERENCED(30003, "该用户已被问题引用，禁止删除"),
     INVALID_TRANSITION(30004, "当前状态不允许该操作"),
@@ -23,7 +23,8 @@ public enum ErrorCode {
     ATTACHMENT_REJECTED(30008, "附件超过大小限制或类型不允许"),
     ISSUE_NOT_FOUND(30009, "问题不存在"),
     USER_NOT_FOUND(30010, "用户不存在"),
-    OLD_PASSWORD_MISMATCH(30011, "旧密码错误");
+    OLD_PASSWORD_MISMATCH(30011, "旧密码错误"),
+    ATTACHMENT_NOT_FOUND(30012, "附件不存在");
 
     private final int code;
     private final String message;

@@ -4,7 +4,12 @@ import com.issueloop.common.BusinessException;
 import com.issueloop.common.ErrorCode;
 import com.issueloop.dto.issue.AttachmentDTO;
 import com.issueloop.entity.Attachment;
+import com.issueloop.entity.Issue;
+import com.issueloop.entity.User;
+import com.issueloop.enums.Role;
 import com.issueloop.mapper.AttachmentMapper;
+import com.issueloop.mapper.IssueMapper;
+import com.issueloop.mapper.UserMapper;
 import com.issueloop.service.AttachmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +17,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -27,7 +34,7 @@ import java.util.UUID;
 
 /**
  * 附件：白名单 + ≤10MB，UUID 存 upload-dir，元数据入库（调用方事务内）。
- * 落盘失败或后续元数据写库失败时清理已写文件，避免孤儿文件。
+ * 落盘失败或调用方事务回滚时清理已写文件，避免孤儿文件。
  */
 @Slf4j
 @Service
@@ -42,6 +49,8 @@ public class AttachmentServiceImpl implements AttachmentService {
     private static final long MAX_SIZE_BYTES = 10 * 1024 * 1024;
 
     private final AttachmentMapper attachmentMapper;
+    private final IssueMapper issueMapper;
+    private final UserMapper userMapper;
 
     @Value("${app.upload-dir:./data/uploads}")
     private String uploadDir;
@@ -67,6 +76,7 @@ public class AttachmentServiceImpl implements AttachmentService {
                 Path target = dir.resolve(stored);
                 file.transferTo(target);   // MultipartFile 已落盘到临时位置时为移动，否则复制
                 written.add(target);
+                registerRollbackCleanup(target);
 
                 Attachment att = new Attachment();
                 att.setIssueId(issueId);
@@ -102,10 +112,20 @@ public class AttachmentServiceImpl implements AttachmentService {
     }
 
     @Override
-    public Attachment load(Long attachmentId) {
+    public Attachment load(Long attachmentId, Long operatorId) {
         Attachment att = attachmentMapper.selectById(attachmentId);
         if (att == null) {
-            throw new BusinessException(ErrorCode.ISSUE_NOT_FOUND, "附件不存在");
+            throw new BusinessException(ErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+        User operator = userMapper.selectById(operatorId);
+        if (operator == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        Issue issue = issueMapper.selectById(att.getIssueId());
+        if (operator.getRole() == Role.RECTIFIER.getCode()
+                && (issue == null || !operator.getId().equals(issue.getAssigneeId()))) {
+            // 数据隔离：他人问题的附件对整改人不可见（同 detail()，不泄露存在性）
+            throw new BusinessException(ErrorCode.ISSUE_NOT_FOUND);
         }
         return att;
     }
@@ -133,6 +153,21 @@ public class AttachmentServiceImpl implements AttachmentService {
     private String extension(String filename) {
         int dot = filename.lastIndexOf('.');
         return dot >= 0 ? filename.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+    }
+
+    /** 每写一个文件即注册：元数据入库失败、调用方后续失败或提交失败回滚时，由 afterCompletion 删文件 */
+    private void registerRollbackCleanup(Path file) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
+                    cleanup(List.of(file));
+                }
+            }
+        });
     }
 
     private void cleanup(List<Path> written) {

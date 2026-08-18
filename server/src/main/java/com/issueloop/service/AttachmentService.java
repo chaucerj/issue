@@ -15,8 +15,8 @@ public interface AttachmentService {
     /** 按问题加载全部附件并按 logId 分组视图：List<AttachmentDTO>（附件归属哪次操作由 logId 表达） */
     List<AttachmentDTO> listByIssue(Long issueId);
 
-    /** 加载附件与文件资源（预览/下载） */
-    Attachment load(Long attachmentId);
+    /** 加载附件（预览/下载）；整改人仅可访问指派给自己的问题的附件，否则视同不存在 */
+    Attachment load(Long attachmentId, Long operatorId);
 
     Resource loadAsResource(Attachment attachment);
 }

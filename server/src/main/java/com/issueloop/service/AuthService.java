@@ -11,7 +11,8 @@ public interface AuthService {
 
     UserDTO currentUser(Long operatorId);
 
-    void logout();
+    /** 记录退出审计日志；token 失效由协议层执行 */
+    void logout(Long operatorId);
 
     void changePassword(Long operatorId, ChangePasswordRequest request);
 

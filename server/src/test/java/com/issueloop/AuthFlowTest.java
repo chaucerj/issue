@@ -76,7 +76,7 @@ class AuthFlowTest {
         String body = om.createObjectNode().put("username", "badpwd_" + suffix).put("password", "wrong123").toString();
         String resp = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertEquals(30001, om.readTree(resp).get("code").asInt());
+        assertEquals(20003, om.readTree(resp).get("code").asInt());
     }
 
     @Test
