@@ -21,5 +21,5 @@ export const deleteUser = (id: number) => http.delete<never, void>(`/users/${id}
 
 export const resetPassword = (id: number) => http.put<never, void>(`/users/${id}/reset-password`)
 
-export const userOptions = (role?: number) =>
-  http.get<never, UserDTO[]>('/users/options', { params: role ? { role } : {} })
+/** 整改人下拉候选（登记/筛选用） */
+export const rectifierOptions = () => http.get<never, UserDTO[]>('/users/options', { params: { role: 2 } })

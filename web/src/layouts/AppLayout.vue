@@ -11,7 +11,7 @@
       <el-header class="header">
         <span class="page-title">{{ route.meta.title }}</span>
         <div class="user-area">
-          <el-tag :type="auth.isInspector ? 'danger' : 'primary'" size="small">{{ ROLE_MAP[auth.user?.role ?? 0] }}</el-tag>
+          <el-tag :type="ROLE_MAP[auth.user?.role ?? 0]?.type ?? 'primary'" size="small">{{ ROLE_MAP[auth.user?.role ?? 0]?.label }}</el-tag>
           <el-dropdown @command="onCommand">
             <span class="user-name">{{ auth.displayName }}</span>
             <template #dropdown>

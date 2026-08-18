@@ -14,7 +14,10 @@ export interface PageResult<T> {
   size: number
 }
 
-export const ROLE_MAP: Record<number, string> = { 1: '检查人', 2: '整改人' }
+export const ROLE_MAP: Record<number, { label: string; type: TagType }> = {
+  1: { label: '检查人', type: 'danger' },
+  2: { label: '整改人', type: 'primary' },
+}
 
 export interface IssueListItem {
   id: number

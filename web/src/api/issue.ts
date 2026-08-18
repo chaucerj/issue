@@ -1,5 +1,5 @@
 import http from './http'
-import type { IssueDetail, IssueListItem, PageResult, UserDTO } from '../types'
+import type { IssueDetail, IssueListItem, PageResult } from '../types'
 
 export interface CreateIssuePayload {
   title: string
@@ -46,26 +46,24 @@ export interface EditIssuePayload {
 export const editIssue = (id: number, data: EditIssuePayload) =>
   http.put<never, IssueListItem>(`/issues/${id}`, data)
 
-export const rectifierOptions = () => http.get<never, UserDTO[]>('/users/options', { params: { role: 2 } })
-
 export interface ActionPayload {
   comment?: string
   files?: File[]
 }
 
 /** 状态机动作（multipart）：comment 可选（退回由后端强制必填），可附佐证文件 */
-const act = (id: number, verb: string, payload?: ActionPayload) => {
+const postAction = (id: number, verb: string, payload?: ActionPayload) => {
   const form = new FormData()
   if (payload?.comment) form.append('comment', payload.comment)
   ;(payload?.files || []).forEach(f => form.append('files', f))
   return http.post<never, IssueListItem>(`/issues/${id}/${verb}`, form)
 }
 
-export const acceptIssue = (id: number, p?: ActionPayload) => act(id, 'accept', p)
-export const submitIssue = (id: number, p?: ActionPayload) => act(id, 'submit', p)
-export const approveIssue = (id: number, p?: ActionPayload) => act(id, 'approve', p)
-export const rejectIssue = (id: number, p: ActionPayload) => act(id, 'reject', p)
-export const closeIssue = (id: number, p?: ActionPayload) => act(id, 'close', p)
+export const acceptIssue = (id: number, p?: ActionPayload) => postAction(id, 'accept', p)
+export const submitIssue = (id: number, p?: ActionPayload) => postAction(id, 'submit', p)
+export const approveIssue = (id: number, p?: ActionPayload) => postAction(id, 'approve', p)
+export const rejectIssue = (id: number, p: ActionPayload) => postAction(id, 'reject', p)
+export const closeIssue = (id: number, p?: ActionPayload) => postAction(id, 'close', p)
 
 /** 附件二进制（带 Authorization 头获取，避免 token 进 URL） */
 export const fetchAttachmentBlob = (attachmentId: number) =>

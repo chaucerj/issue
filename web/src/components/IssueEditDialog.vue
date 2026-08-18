@@ -7,9 +7,7 @@
       </el-form-item>
       <el-form-item label="严重程度" prop="severity">
         <el-radio-group v-model="form.severity">
-          <el-radio :value="1">一般</el-radio>
-          <el-radio :value="2">严重</el-radio>
-          <el-radio :value="3">紧急</el-radio>
+          <el-radio v-for="(opt, code) in SEVERITY_MAP" :key="code" :value="Number(code)">{{ opt.label }}</el-radio>
         </el-radio-group>
       </el-form-item>
       <el-form-item label="整改时限" prop="deadline">
@@ -28,7 +26,7 @@
 import { reactive, ref, watch } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { editIssue } from '../api/issue'
-import type { IssueDetail } from '../types'
+import { SEVERITY_MAP, type IssueDetail } from '../types'
 
 const props = defineProps<{ modelValue: boolean; issue: IssueDetail | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()

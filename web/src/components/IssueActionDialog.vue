@@ -5,7 +5,8 @@
         <el-input v-model="form.comment" type="textarea" :rows="3" :placeholder="config.placeholder" />
       </el-form-item>
       <el-form-item label="附件">
-        <el-upload v-model:file-list="fileList" :auto-upload="false" multiple :limit="5"
+        <el-upload v-model:file-list="fileList" :auto-upload="false" multiple :limit="5" :accept="UPLOAD_ACCEPT"
+                   :on-change="onFileAdd"
                    :on-exceed="() => ElMessage.warning('单次最多 5 个附件')">
           <el-button>选择文件</el-button>
           <template #tip>
@@ -23,14 +24,25 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules, type UploadUserFile } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules, type UploadFile, type UploadUserFile } from 'element-plus'
 import { acceptIssue, approveIssue, closeIssue, rejectIssue, submitIssue, type ActionPayload } from '../api/issue'
+import type { ActionDialogVerb } from '../composables/useIssueActions'
 import type { IssueListItem } from '../types'
+import { UPLOAD_ACCEPT, validateUploadFile } from '../utils/upload'
 
-const props = defineProps<{ modelValue: boolean; verb: string; issue: IssueListItem | null }>()
+const props = defineProps<{ modelValue: boolean; verb: ActionDialogVerb; issue: IssueListItem | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
 
-const CONFIG: Record<string, { title: string; commentLabel: string; placeholder: string; confirmText: string; commentRequired: boolean; call: (id: number, p: ActionPayload) => Promise<unknown> }> = {
+interface ActionConfig {
+  title: string
+  commentLabel: string
+  placeholder: string
+  confirmText: string
+  commentRequired: boolean
+  call: (id: number, p: ActionPayload) => Promise<unknown>
+}
+
+const CONFIG: Record<ActionDialogVerb, ActionConfig> = {
   accept: { title: '接收', commentLabel: '说明', placeholder: '选填，如：已收到，安排本周处理', confirmText: '确认接收', commentRequired: false, call: acceptIssue },
   submit: { title: '提交整改', commentLabel: '整改说明', placeholder: '整改措施与结果，可附佐证图片', confirmText: '提交', commentRequired: false, call: submitIssue },
   approve: { title: '验证通过', commentLabel: '验证说明', placeholder: '选填，如：现场复核合格', confirmText: '通过并关闭', commentRequired: false, call: approveIssue },
@@ -38,7 +50,15 @@ const CONFIG: Record<string, { title: string; commentLabel: string; placeholder:
   close: { title: '直接关单', commentLabel: '关单理由', placeholder: '选填，如：重复登记 / 线下已处理', confirmText: '关单', commentRequired: false, call: closeIssue },
 }
 
-const config = computed(() => CONFIG[props.verb] ?? CONFIG.accept)
+const config = computed<ActionConfig>(() => {
+  const c = CONFIG[props.verb]
+  if (!c) {
+    // 显式失败：未知 verb 不再静默按「接收」处理
+    console.error(`未知操作类型: ${props.verb}`)
+    throw new Error(`未知操作类型: ${props.verb}`)
+  }
+  return c
+})
 
 const formRef = ref<FormInstance>()
 const saving = ref(false)
@@ -61,6 +81,16 @@ watch(() => props.modelValue, (open) => {
 const reset = () => {
   formRef.value?.resetFields()
   fileList.value = []
+}
+
+/** 客户端预检（与后端 30008 规则一致；auto-upload=false 下 before-upload 不触发，须在 on-change 拦截） */
+const onFileAdd = (file: UploadFile, files: UploadUserFile[]) => {
+  if (file.status !== 'ready' || !file.raw) return
+  const error = validateUploadFile(file.raw)
+  if (error) {
+    ElMessage.error(error)
+    fileList.value = files.filter(f => f.uid !== file.uid)
+  }
 }
 
 const save = async () => {

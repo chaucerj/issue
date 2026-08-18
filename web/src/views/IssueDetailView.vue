@@ -83,13 +83,12 @@ import IssueEditDialog from '../components/IssueEditDialog.vue'
 import { useIssueActions } from '../composables/useIssueActions'
 import { computed } from 'vue'
 import { ACTION_MAP, SEVERITY_MAP, STATUS_MAP, type IssueDetail } from '../types'
+import { formatTime } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const detail = ref<IssueDetail | null>(null)
-const { editVisible, handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions(() => load())
-
-const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
+const { editVisible, handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions()
 
 /** 整改结果 = 最近一次「提交整改」（含退回后重新提交），独立区块展示 */
 const latestSubmit = computed(() =>

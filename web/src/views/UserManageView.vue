@@ -6,8 +6,7 @@
       </el-form-item>
       <el-form-item label="角色">
         <el-select v-model="query.role" placeholder="全部" clearable style="width: 120px">
-          <el-option label="检查人" :value="1" />
-          <el-option label="整改人" :value="2" />
+          <el-option v-for="(opt, code) in ROLE_MAP" :key="code" :label="opt.label" :value="Number(code)" />
         </el-select>
       </el-form-item>
       <el-form-item>
@@ -26,7 +25,7 @@
       <el-table-column prop="realName" label="姓名" min-width="120" />
       <el-table-column label="角色" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.role === 1 ? 'danger' : 'primary'">{{ ROLE_MAP[row.role] }}</el-tag>
+          <el-tag :type="ROLE_MAP[row.role]?.type ?? 'primary'">{{ ROLE_MAP[row.role]?.label }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" min-width="170">
@@ -35,7 +34,7 @@
       <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button link type="warning" @click="onReset(row)">重置密码</el-button>
+          <el-button link type="warning" @click="onResetPassword(row)">重置密码</el-button>
           <el-button link type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -65,8 +64,7 @@
         </el-form-item>
         <el-form-item label="角色" prop="role">
           <el-radio-group v-model="form.role">
-            <el-radio :value="1">检查人</el-radio>
-            <el-radio :value="2">整改人</el-radio>
+            <el-radio v-for="(opt, code) in ROLE_MAP" :key="code" :value="Number(code)">{{ opt.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -83,6 +81,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { createUser, deleteUser, pageUsers, resetPassword, updateUser } from '../api/user'
 import { ROLE_MAP, type UserDTO } from '../types'
+import { formatTime } from '../utils/format'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -106,8 +105,6 @@ const formRules: FormRules = {
   ],
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
 }
-
-const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
 
 const load = async () => {
   loading.value = true
@@ -168,7 +165,7 @@ const save = async () => {
   }
 }
 
-const onReset = async (row: UserDTO) => {
+const onResetPassword = async (row: UserDTO) => {
   const confirmed = await ElMessageBox.confirm(
     `确定将「${row.realName || row.username}」的密码重置为 123456 吗？`, '重置密码', { type: 'warning' },
   ).then(() => true).catch(() => false)

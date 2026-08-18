@@ -14,9 +14,7 @@
       </el-form-item>
       <el-form-item label="严重程度">
         <el-select v-model="query.severity" placeholder="全部" clearable style="width: 110px">
-          <el-option label="一般" :value="1" />
-          <el-option label="严重" :value="2" />
-          <el-option label="紧急" :value="3" />
+          <el-option v-for="(opt, code) in SEVERITY_MAP" :key="code" :label="opt.label" :value="Number(code)" />
         </el-select>
       </el-form-item>
       <el-form-item v-if="auth.isInspector" label="整改人">
@@ -100,13 +98,15 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { pageIssues, rectifierOptions } from '../api/issue'
+import { pageIssues } from '../api/issue'
+import { rectifierOptions } from '../api/user'
 import IssueActionDialog from '../components/IssueActionDialog.vue'
 import IssueActions from '../components/IssueActions.vue'
 import IssueFormDialog from '../components/IssueFormDialog.vue'
 import { useIssueActions } from '../composables/useIssueActions'
 import { useAuthStore } from '../stores/auth'
 import { SEVERITY_MAP, STATUS_MAP, type IssueListItem, type UserDTO } from '../types'
+import { formatTime } from '../utils/format'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -129,8 +129,7 @@ const query = reactive({
   sortOrder: undefined as 'asc' | 'desc' | undefined,
 })
 
-const { handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions(() => load())
-const formatTime = (iso?: string) => (iso ? iso.replace('T', ' ').slice(0, 19) : '')
+const { handleAction, actionVisible, actionVerb, actionIssue } = useIssueActions()
 
 const load = async () => {
   loading.value = true

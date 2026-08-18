@@ -2,7 +2,7 @@
   <el-card class="profile" header="个人中心">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" class="form">
       <el-form-item label="角色">
-        <el-tag :type="auth.user?.role === 1 ? 'danger' : 'primary'">{{ ROLE_MAP[auth.user?.role ?? 0] }}</el-tag>
+        <el-tag :type="ROLE_MAP[auth.user?.role ?? 0]?.type ?? 'primary'">{{ ROLE_MAP[auth.user?.role ?? 0]?.label }}</el-tag>
         <span class="hint">角色由检查人在用户管理中分配，不可自行修改</span>
       </el-form-item>
       <el-form-item label="用户名">

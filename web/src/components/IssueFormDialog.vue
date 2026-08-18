@@ -9,9 +9,7 @@
       </el-form-item>
       <el-form-item label="严重程度" prop="severity">
         <el-radio-group v-model="form.severity">
-          <el-radio :value="1">一般</el-radio>
-          <el-radio :value="2">严重</el-radio>
-          <el-radio :value="3">紧急</el-radio>
+          <el-radio v-for="(opt, code) in SEVERITY_MAP" :key="code" :value="Number(code)">{{ opt.label }}</el-radio>
         </el-radio-group>
       </el-form-item>
       <el-form-item label="整改责任人" prop="assigneeId">
@@ -20,7 +18,8 @@
         </el-select>
       </el-form-item>
       <el-form-item label="附件">
-        <el-upload v-model:file-list="fileList" :auto-upload="false" multiple :limit="5"
+        <el-upload v-model:file-list="fileList" :auto-upload="false" multiple :limit="5" :accept="UPLOAD_ACCEPT"
+                   :on-change="onFileAdd"
                    :on-exceed="() => ElMessage.warning('单次最多 5 个附件')">
           <el-button>选择文件</el-button>
           <template #tip>
@@ -43,9 +42,11 @@
 
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules, type UploadUserFile } from 'element-plus'
-import { createIssue, rectifierOptions } from '../api/issue'
-import type { UserDTO } from '../types'
+import { ElMessage, type FormInstance, type FormRules, type UploadFile, type UploadUserFile } from 'element-plus'
+import { createIssue } from '../api/issue'
+import { rectifierOptions } from '../api/user'
+import { SEVERITY_MAP, type UserDTO } from '../types'
+import { UPLOAD_ACCEPT, validateUploadFile } from '../utils/upload'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
@@ -80,6 +81,16 @@ const loadAssignees = async () => {
 
 const reset = () => {
   formRef.value?.resetFields()
+}
+
+/** 客户端预检（与后端 30008 规则一致；auto-upload=false 下 before-upload 不触发，须在 on-change 拦截） */
+const onFileAdd = (file: UploadFile, files: UploadUserFile[]) => {
+  if (file.status !== 'ready' || !file.raw) return
+  const error = validateUploadFile(file.raw)
+  if (error) {
+    ElMessage.error(error)
+    fileList.value = files.filter(f => f.uid !== file.uid)
+  }
 }
 
 watch(() => props.modelValue, (open) => {
