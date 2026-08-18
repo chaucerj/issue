@@ -34,10 +34,10 @@
 | HTTP | Axios（拦截器带 token、统一错误提示） | 1.x | token 统一放 `Authorization: Bearer` |
 | 后端框架 | **Spring Boot** | **4.1.x**（当前补丁版） | 用户指定。注意 SB4 模块化：`spring-boot-starter-web` 已更名 **`spring-boot-starter-webmvc`**，测试切片按官方迁移指南引入 |
 | JDK | Java 21（LTS） | Temurin | 已确认；SB4 支持 17+ |
-| ORM | MyBatis-Plus | `mybatis-plus-spring-boot4-starter` **3.5.14+** | SB4 必须用专用 starter（旧 starter 自动配置失效）；分页插件 `PaginationInnerInterceptor(DbType.SQLITE)` |
-| 驱动 | sqlite-jdbc (xerial) | 3.46.x | JDBC 桥；TEXT 存时间/日期 |
+| ORM | MyBatis-Plus | `mybatis-plus-spring-boot4-starter` **3.5.17**（另需 `mybatis-plus-jsqlparser` 同版本——MP 3.5.9+ 把分页插件拆分到该构件） | SB4 必须用专用 starter（旧 starter 自动配置失效）；分页插件 `PaginationInnerInterceptor(DbType.SQLITE)` |
+| 驱动 | sqlite-jdbc (xerial) | 3.53.2.1 | JDBC 桥；TEXT 存时间/日期；不自建父目录（已加 `DataDirEnvironmentPostProcessor` 兜底） |
 | 连接池 | HikariCP（Boot 默认） | - | 数据源属性加 `journal_mode=WAL`、`busy_timeout=5000`，缓解 SQLite 单写者锁 |
-| **鉴权** | **Sa-Token** | `sa-token-spring-boot4-starter` **1.45.0+** | 用户指定。登录/注销/角色注解一站式；boot4 专用包自 1.45.0 起提供 |
+| **鉴权** | **Sa-Token** | `sa-token-spring-boot4-starter` **1.46.0** | 用户指定。登录/注销/角色注解一站式；boot4 专用包自 1.45.0 起提供 |
 | 密码哈希 | **jbcrypt**（`org.mindrot:jbcrypt`，仅此一包） | 0.4 | 用户弃用 spring-security-crypto；`BCrypt.hashpw/checkpw` 两行搞定，算法不变 |
 | 参数校验 | hibernate-validator（`@Valid` + JSR-303） | 9.x（随 SB4） | 所有写接口 |
 | 后端测试 | JUnit 5 + `@SpringBootTest`（MockMvc/MockMvcTester 按 SB4） | - | 状态机/权限/超期集成测试 |

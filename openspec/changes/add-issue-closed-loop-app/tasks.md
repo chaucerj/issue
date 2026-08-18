@@ -4,13 +4,13 @@
 
 ## 1. 后端骨架（specs 依赖：全部）
 
-- [ ] 1.1 把 `docs/design.md` §2「Architecture (pinned)」原样写入项目根 `CLAUDE.md` 的 `## Architecture (pinned)` 节
-- [ ] 1.2 `git init` + `.gitignore`（target/ node_modules/ dist/ data/ *.db）+ 首次提交
-- [ ] 1.3 `server/pom.xml`：Spring Boot **4.1** parent + `spring-boot-starter-webmvc` + Validation + `mybatis-plus-spring-boot4-starter` 3.5.14+（注意 baomidou Issue #7009 的 SB4 自动配置坑）+ sqlite-jdbc + `sa-token-spring-boot4-starter` 1.45.0+ + `org.mindrot:jbcrypt` 0.4 + lombok；`schema.sql`（docs/design.md §3 四表）；`application.yml`（数据源 URL 环境变量可覆写、默认 `./data/issueloop.db`、multipart 10MB、`file:/app/static` 静态资源、Hikari `journal_mode=WAL`/`busy_timeout=5000`、sa-token：token-name=Authorization/prefix=Bearer/timeout=86400/禁 Cookie）
-- [ ] 1.4 `common/`：`Result<T>`、`ErrorCode`（分段按 design §4.3）、`BusinessException`、`GlobalExceptionHandler`
-- [ ] 1.5 `enums/` 四枚举 + `entity/` 四实体 + `mapper/` 四 Mapper（`MetaObjectHandler` 填充审计列；MP 分页拦截器 `DbType.SQLITE` + 逻辑驼峰映射）
-- [ ] 1.6 种子 `ApplicationRunner`：`sys_user` 为空时插入 inspector/rectifier1/rectifier2（密码 123456，BCrypt）
-- [ ] 1.7 **verify**：`mvn test` 空 Tests 通过 + 启动后 `./data/issueloop.db` 存在、四表已建、3 个种子用户（SQLite CLI 查证）；提交 git
+- [x] 1.1 把 `docs/design.md` §2「Architecture (pinned)」原样写入项目根 `CLAUDE.md` 的 `## Architecture (pinned)` 节
+- [x] 1.2 `git init` + `.gitignore`（target/ node_modules/ dist/ data/ *.db）+ 首次提交
+- [x] 1.3 `server/pom.xml`：Spring Boot **4.1** parent + `spring-boot-starter-webmvc` + Validation + `mybatis-plus-spring-boot4-starter` 3.5.14+（注意 baomidou Issue #7009 的 SB4 自动配置坑）+ sqlite-jdbc + `sa-token-spring-boot4-starter` 1.45.0+ + `org.mindrot:jbcrypt` 0.4 + lombok；`schema.sql`（docs/design.md §3 四表）；`application.yml`（数据源 URL 环境变量可覆写、默认 `./data/issueloop.db`、multipart 10MB、`file:/app/static` 静态资源、Hikari `journal_mode=WAL`/`busy_timeout=5000`、sa-token：token-name=Authorization/prefix=Bearer/timeout=86400/禁 Cookie）
+- [x] 1.4 `common/`：`Result<T>`、`ErrorCode`（分段按 design §4.3）、`BusinessException`、`GlobalExceptionHandler`
+- [x] 1.5 `enums/` 四枚举 + `entity/` 四实体 + `mapper/` 四 Mapper（`MetaObjectHandler` 填充审计列；MP 分页拦截器 `DbType.SQLITE` + 逻辑驼峰映射）
+- [x] 1.6 种子 `ApplicationRunner`：`sys_user` 为空时插入 inspector/rectifier1/rectifier2（密码 123456，BCrypt）
+- [x] 1.7 **verify**：`mvn test` 空 Tests 通过 + 启动后 `./data/issueloop.db` 存在、四表已建、3 个种子用户（SQLite CLI 查证）；提交 git
 
 ## 2. 认证与用户管理（specs: auth, user-management）
 
@@ -40,6 +40,7 @@
 ## 5. 前端（specs: 全部 UI 落地）
 
 - [ ] 5.1 脚手架：Vite + Vue3 + TS + Element Plus + Pinia + Router；axios 实例（token 拦截器、401 跳登录、错误 message 统一提示）；登录守卫
+      - 备注 2026-08-18：Vite+EP+Pinia+Router 脚手架与 /api 代理已就绪（vue-tsc+build 绿），axios 拦截器与登录守卫待阶段 2 接口联调时补
 - [ ] 5.2 登录页 + 主布局（header 用户信息/退出/改密对话框、侧边菜单按角色显隐）
 - [ ] 5.3 问题列表页：筛选条（状态/严重程度/整改人/是否超期 + 关键字）、el-table 全列排序、分页 20、超期红 tag、「登记问题」对话框（表单 + 附件上传 + 整改人/时限）
 - [ ] 5.4 问题详情页：基本信息 + 登记附件（图片预览/下载）、动作面板（design §6 矩阵：弹窗含说明输入 + 附件上传，退回意见必填）、日志时间线（人/动作/状态从→到/说明/附件/时间）
