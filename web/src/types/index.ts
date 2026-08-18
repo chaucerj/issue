@@ -28,7 +28,7 @@ export interface IssueListItem {
   deadline: string
   overdue: boolean
   createTime: string
-  updateTime: string
+  modifyTime: string
 }
 
 export interface IssueLogItem {

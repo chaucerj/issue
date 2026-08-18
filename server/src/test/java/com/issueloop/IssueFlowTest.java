@@ -125,10 +125,10 @@ class IssueFlowTest {
         assertEquals(inspectorId, logEntry.getOperatorId());
         assertEquals("检查人甲", logEntry.getOperatorName());
 
-        // update_time 首次写入（登记即首次状态变化）
+        // modify_time 首次写入（登记即首次状态变化）
         Issue issue = issueMapper.selectById(issueId);
-        assertEquals(data.get("updateTime").asText().replace("T", " ").substring(0, 19),
-                issue.getUpdateTime().toString().replace("T", " ").substring(0, 19));
+        assertEquals(data.get("modifyTime").asText().replace("T", " ").substring(0, 19),
+                issue.getModifyTime().toString().replace("T", " ").substring(0, 19));
     }
 
     @Test
@@ -357,7 +357,7 @@ class IssueFlowTest {
     }
 
     @Test
-    void editIssueDetailKeepsStatusAndUpdateTime() throws Exception {
+    void editIssueDetailKeepsStatusAndModifyTime() throws Exception {
         String ti = inspectorToken();
         String t1 = tokenFor("rectifier1");
         long id = newIssue("编辑前_" + suffix);
@@ -372,7 +372,7 @@ class IssueFlowTest {
 
         Issue after = issueMapper.selectById(id);
         assertEquals(2, after.getStatus(), "编辑不改状态");
-        assertEquals(before.getUpdateTime(), after.getUpdateTime(), "编辑不更新列表更新时间");
+        assertEquals(before.getModifyTime(), after.getModifyTime(), "编辑不更新列表更新时间");
         assertEquals("编辑前_" + suffix, after.getTitle(), "主题不可改，保持原值");
         assertEquals("更新后的描述", after.getDescription());
         assertEquals(3, after.getSeverity());

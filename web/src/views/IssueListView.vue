@@ -71,8 +71,8 @@
       <el-table-column prop="createTime" label="创建时间" width="160" sortable="custom">
         <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column prop="updateTime" label="更新时间" width="160" sortable="custom">
-        <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
+      <el-table-column prop="modifyTime" label="更新时间" width="160" sortable="custom">
+        <template #default="{ row }">{{ formatTime(row.modifyTime) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">

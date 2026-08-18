@@ -50,7 +50,7 @@ public class IssueServiceImpl implements IssueService {
             "status", Issue::getStatus,
             "deadline", Issue::getDeadline,
             "createTime", Issue::getCreateTime,
-            "updateTime", Issue::getUpdateTime,
+            "modifyTime", Issue::getModifyTime,
             "inspectorName", Issue::getInspectorId,
             "assigneeName", Issue::getAssigneeId);
 
@@ -109,8 +109,8 @@ public class IssueServiceImpl implements IssueService {
                     .or().like(Issue::getDescription, query.getKeyword()));
         }
         SFunction<Issue, ?> column = SORT_FIELDS.getOrDefault(
-                StringUtils.hasText(query.getSortField()) ? query.getSortField() : "updateTime",
-                SORT_FIELDS.get("updateTime"));
+                StringUtils.hasText(query.getSortField()) ? query.getSortField() : "modifyTime",
+                SORT_FIELDS.get("modifyTime"));
         boolean asc = "asc".equalsIgnoreCase(query.getSortOrder());
         wrapper.orderBy(true, asc, column).orderByDesc(Issue::getId);
 
@@ -134,7 +134,7 @@ public class IssueServiceImpl implements IssueService {
             dto.setAssigneeName(names.getOrDefault(i.getAssigneeId(), ""));
             dto.setDeadline(i.getDeadline());
             dto.setCreateTime(i.getCreateTime());
-            dto.setUpdateTime(i.getUpdateTime());
+            dto.setModifyTime(i.getModifyTime());
             fillOverdue(dto);
             return dto;
         }).toList());
@@ -164,7 +164,7 @@ public class IssueServiceImpl implements IssueService {
         dto.setAssigneeName(assignee != null ? displayName(assignee) : "");
         dto.setDeadline(issue.getDeadline());
         dto.setCreateTime(issue.getCreateTime());
-        dto.setUpdateTime(issue.getUpdateTime());
+        dto.setModifyTime(issue.getModifyTime());
         dto.setOverdue(issue.getDeadline() != null
                 && issue.getStatus() != IssueStatus.CLOSED.getCode()
                 && issue.getDeadline().isBefore(LocalDateTime.now()));
@@ -234,7 +234,7 @@ public class IssueServiceImpl implements IssueService {
         issue.setDescription(request.getDescription());
         issue.setSeverity(request.getSeverity());
         issue.setDeadline(request.getDeadline());
-        // 注意：编辑不改主题、不改状态、不写 update_time（列表更新时间 = 最后一次状态变化时间）；不重新指派
+        // 注意：编辑不改主题、不改状态、不写 modify_time（列表更新时间 = 最后一次状态变化时间）；不重新指派
         issueMapper.updateById(issue);
 
         insertLog(issue, operator, LogAction.EDIT, null, null, changes);
@@ -252,7 +252,7 @@ public class IssueServiceImpl implements IssueService {
         }
         int from = issue.getStatus();
         issue.setStatus(IssueStatus.CLOSED.getCode());
-        issue.setUpdateTime(LocalDateTime.now());
+        issue.setModifyTime(LocalDateTime.now());
         issueMapper.updateById(issue);
         insertLog(issue, operator, LogAction.CLOSE, from, IssueStatus.CLOSED.getCode(),
                 StringUtils.hasText(comment) ? comment : "检查人直接关单");
@@ -261,7 +261,7 @@ public class IssueServiceImpl implements IssueService {
     }
 
     /**
-     * 状态机统一流转：前置状态 + （被指派整改人）归属双校验 → 更新 issue（status + update_time 仅此时写）+ 写日志。
+     * 状态机统一流转：前置状态 + （被指派整改人）归属双校验 → 更新 issue（status + modify_time 仅此时写）+ 写日志。
      */
     private IssueListDTO transition(Long operatorId, Long issueId, IssueStatus expected, IssueStatus target,
                                     LogAction action, String comment, boolean assigneeOnly,
@@ -276,7 +276,7 @@ public class IssueServiceImpl implements IssueService {
             throw new BusinessException(ErrorCode.INVALID_TRANSITION);
         }
         issue.setStatus(target.getCode());
-        issue.setUpdateTime(LocalDateTime.now());
+        issue.setModifyTime(LocalDateTime.now());
         issueMapper.updateById(issue);
         IssueLog actionLog = insertLog(issue, operator, action, expected.getCode(), target.getCode(), comment);
         attachmentService.saveFiles(issue.getId(), actionLog.getId(), operator.getId(), files);
@@ -376,7 +376,7 @@ public class IssueServiceImpl implements IssueService {
         dto.setAssigneeName(assignee != null ? displayName(assignee) : "");
         dto.setDeadline(issue.getDeadline());
         dto.setCreateTime(issue.getCreateTime());
-        dto.setUpdateTime(issue.getUpdateTime());
+        dto.setModifyTime(issue.getModifyTime());
         fillOverdue(dto);
         return dto;
     }

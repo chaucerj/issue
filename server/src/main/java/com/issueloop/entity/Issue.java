@@ -39,7 +39,7 @@ public class Issue {
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
-    /** 仅状态变更时更新（登记为首次）；不用自动填充，由 Service 在状态迁移时显式写入 */
+    /** 仅状态变更时更新（登记为首次）；状态迁移时由 Service 显式写入 */
     @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime updateTime;
+    private LocalDateTime modifyTime;
 }

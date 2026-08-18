@@ -23,11 +23,11 @@ CREATE TABLE IF NOT EXISTS issue (
   assignee_id  INTEGER NOT NULL,                         -- 被指派整改人
   deadline     TEXT    NOT NULL,                         -- 'yyyy-MM-dd HH:mm:ss'（精确到秒，超期=deadline<now 无歧义）
   create_time  TEXT    NOT NULL,                         -- 登记时间
-  update_time  TEXT    NOT NULL                          -- 仅状态变更时更新（登记为首次）
+  modify_time  TEXT    NOT NULL                          -- 仅状态变更时更新（登记为首次）
 );
 CREATE INDEX IF NOT EXISTS idx_issue_status      ON issue(status);
 CREATE INDEX IF NOT EXISTS idx_issue_assignee    ON issue(assignee_id);
-CREATE INDEX IF NOT EXISTS idx_issue_update_time ON issue(update_time);
+CREATE INDEX IF NOT EXISTS idx_issue_modify_time ON issue(modify_time);
 
 CREATE TABLE IF NOT EXISTS issue_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
