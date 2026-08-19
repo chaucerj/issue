@@ -15,6 +15,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const SUFFIX = Date.now().toString(36)
 const MAIN = `E2E-主链路-${SUFFIX}` // 走完整个状态机的一条
 const OVERDUE = `E2E-超期-${SUFFIX}` // 待整改、用于回溯造超期的一条
+const PAGED = `E2E-分页-${SUFFIX}` // 批量登记 12 条，验证分页
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const DB = process.env.E2E_DB || fileURLToPath(new URL('../../../data/issueloop.db', import.meta.url))
 
@@ -169,7 +170,7 @@ test.describe.serial('问题闭环主链路', () => {
     // 回溯整条时间链（唯一合法造超期手法，docs/test-data-rules.md §2）：
     // 3 天前 09:00 登记、昨天 12:00 截止 → 超期且 deadline > create_time
     backdate(
-      `UPDATE issue SET create_time='${day(-3)} 09:00:00', update_time='${day(-3)} 09:00:00', deadline='${day(-1)} 12:00:00' WHERE title='${OVERDUE}';
+      `UPDATE issue SET create_time='${day(-3)} 09:00:00', modify_time='${day(-3)} 09:00:00', deadline='${day(-1)} 12:00:00' WHERE title='${OVERDUE}';
        UPDATE issue_log SET create_time='${day(-3)} 09:00:00' WHERE issue_id=(SELECT id FROM issue WHERE title='${OVERDUE}') AND action=1;`,
     )
 
@@ -186,6 +187,58 @@ test.describe.serial('问题闭环主链路', () => {
     await page.locator('.el-select-dropdown:visible .el-select-dropdown__item', { hasText: '否' }).click()
     await page.getByRole('button', { name: '查询' }).click()
     await expect(page.locator('.el-table__body tr', { hasText: OVERDUE })).toHaveCount(0)
+  })
+
+  test('分页查询：12 条数据翻页/换页大小/无重叠', async ({ page }) => {
+    await login(page, 'inspector')
+    // API 批量登记 12 条（走 API 而非弹窗：12 次弹窗太慢，登记链路已由 MAIN 覆盖）
+    const created = await page.evaluate(
+      async ({ suffix, deadline }) => {
+        const h = { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        const opts = await (await fetch('/api/users/options?role=2', { headers: h })).json()
+        const rectifier = opts.data.find((u: { username: string }) => u.username === 'rectifier1')
+        let ok = 0
+        for (let i = 1; i <= 12; i++) {
+          const f = new FormData()
+          f.append('title', `${suffix}-${String(i).padStart(2, '0')}`)
+          f.append('description', `e2e 分页：${suffix}`)
+          f.append('severity', '2')
+          f.append('assigneeId', String(rectifier.id))
+          f.append('deadline', deadline)
+          const r = await (await fetch('/api/issues', { method: 'POST', headers: h, body: f })).json()
+          if (r.code === 0) ok++
+        }
+        return ok
+      },
+      { suffix: PAGED, deadline: `${day(14)} 18:00:00` },
+    )
+    expect(created).toBe(12)
+
+    // 关键字过滤到本批 → 共 12 条，首页按默认 20 条本可放下，先切 10 条/页逼出两页
+    await page.getByPlaceholder('主题 / 描述').fill(PAGED)
+    await page.getByRole('button', { name: '查询' }).click()
+    await expect(page.locator('.count')).toHaveText('共 12 条')
+
+    await page.locator('.el-pagination .el-select').click()
+    await page.locator('.el-select-dropdown:visible .el-select-dropdown__item', { hasText: '10条/页' }).click()
+    const ids = async () =>
+      (await page.locator('.el-table__body tr td:first-child').allInnerTexts()).map((t) => t.trim())
+    // 翻页/换页后 load() 异步刷新，轮询等行数稳定再断言
+    const rowsBecome = async (n: number) => {
+      await expect.poll(ids, { timeout: 5000 }).toHaveLength(n)
+      return ids()
+    }
+
+    const page1 = await rowsBecome(10)
+
+    await page.locator('.el-pager li', { hasText: '2' }).click()
+    const page2 = await rowsBecome(2)
+    expect(new Set([...page1, ...page2]).size).toBe(12) // 两页并集恰为 12，无重叠无遗漏
+
+    // 换回 50 条/页 → 一页放下全部，且页码归 1
+    await page.locator('.el-pagination .el-select').click()
+    await page.locator('.el-select-dropdown:visible .el-select-dropdown__item', { hasText: '50条/页' }).click()
+    await rowsBecome(12)
   })
 
   test('inspector 退出登录', async ({ page }) => {
