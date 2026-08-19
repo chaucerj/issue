@@ -1,0 +1,1 @@
+{"agentType":"stream-b-auth-attachment","description":"Stream B: 认证+附件后端修复","name":"stream-b-auth-attachment","spawnDepth":0,"model":"glm-5.3","taskKind":"in_process_teammate","teamName":"session-a64c8588","color":"green","planModeRequired":false,"permissionMode":"bypassPermissions"}
