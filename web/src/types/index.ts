@@ -64,11 +64,14 @@ export interface IssueDetail extends IssueListItem {
 
 export type TagType = 'info' | 'primary' | 'warning' | 'success' | 'danger'
 
+/** 问题状态码（与后端 IssueStatus 枚举对齐；状态取值单一真相，STATUS_MAP 与组件均从这里取） */
+export const STATUS = { PENDING: 1, RECTIFYING: 2, PENDING_REVIEW: 3, CLOSED: 4 } as const
+
 export const STATUS_MAP: Record<number, { label: string; type: TagType }> = {
-  1: { label: '待整改', type: 'info' },
-  2: { label: '整改中', type: 'primary' },
-  3: { label: '待验证', type: 'warning' },
-  4: { label: '已关闭', type: 'success' },
+  [STATUS.PENDING]: { label: '待整改', type: 'info' },
+  [STATUS.RECTIFYING]: { label: '整改中', type: 'primary' },
+  [STATUS.PENDING_REVIEW]: { label: '待验证', type: 'warning' },
+  [STATUS.CLOSED]: { label: '已关闭', type: 'success' },
 }
 
 export const SEVERITY_MAP: Record<number, { label: string; type: TagType }> = {

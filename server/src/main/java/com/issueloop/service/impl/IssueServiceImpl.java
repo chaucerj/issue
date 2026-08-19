@@ -130,11 +130,7 @@ public class IssueServiceImpl implements IssueService {
         boolean asc = Boolean.TRUE.equals(query.getAsc());
         String nameSortColumn = NAME_SORT_COLUMNS.get(sortField);
         if (nameSortColumn != null) {
-            // 标识符无法绑定参数：列名仅来自白名单、方向仅取常量，Stream 拼装 ORDER BY 子句
-            String nameTerm = Stream.of(String.format(DISPLAY_NAME_SORT_KEY, nameSortColumn), asc ? SORT_ASC : SORT_DESC)
-                    .collect(Collectors.joining(" "));
-            wrapper.last(Stream.of(nameTerm, SORT_TIEBREAKER)
-                    .collect(Collectors.joining(", ", "ORDER BY ", "")));
+            wrapper.last(nameSortClause(nameSortColumn, asc));
         } else {
             SFunction<Issue, ?> column = SORT_FIELDS.getOrDefault(sortField, SORT_FIELDS.get(DEFAULT_SORT_FIELD));
             wrapper.orderBy(true, asc, column).orderByDesc(Issue::getId);
@@ -153,6 +149,17 @@ public class IssueServiceImpl implements IssueService {
                         names.getOrDefault(i.getAssigneeId(), "")))
                 .toList());
         return converted;
+    }
+
+    /**
+     * 人名排序的完整 ORDER BY 子句，形如
+     * {@code ORDER BY (显示名子查询) DESC, issue.id DESC}。
+     * 标识符无法绑定参数：列名仅来自 {@link #NAME_SORT_COLUMNS} 白名单、
+     * 方向与稳定项均为常量，元素经 joining 组装，无外部输入直拼。
+     */
+    private static String nameSortClause(String column, boolean asc) {
+        return Stream.of(String.format(DISPLAY_NAME_SORT_KEY, column), asc ? SORT_ASC : SORT_DESC)
+                .collect(Collectors.joining(" ", "ORDER BY ", ", " + SORT_TIEBREAKER));
     }
 
     @Override

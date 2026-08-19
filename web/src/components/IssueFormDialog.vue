@@ -42,11 +42,11 @@
 
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules, type UploadFile, type UploadUserFile } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules, type UploadUserFile } from 'element-plus'
 import { createIssue } from '../api/issue'
 import { rectifierOptions } from '../api/user'
 import { SEVERITY_MAP, type UserDTO } from '../types'
-import { UPLOAD_ACCEPT, validateUploadFile } from '../utils/upload'
+import { UPLOAD_ACCEPT, makeOnFileAdd } from '../utils/upload'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
@@ -56,6 +56,7 @@ const saving = ref(false)
 const assignees = ref<UserDTO[]>([])
 const form = reactive({ title: '', description: '', severity: 1, assigneeId: undefined as number | undefined, deadline: '' })
 const fileList = ref<UploadUserFile[]>([])
+const onFileAdd = makeOnFileAdd(fileList)
 
 const disablePast = (d: Date) => d.getTime() < Date.now() - 24 * 60 * 60 * 1000 // 日期级禁过去天；当天内过去时刻由后端校验
 const defaultTime = new Date(2000, 0, 1, 18, 0, 0) // 默认 18:00:00
@@ -81,16 +82,6 @@ const loadAssignees = async () => {
 
 const reset = () => {
   formRef.value?.resetFields()
-}
-
-/** 客户端预检（与后端 30008 规则一致；auto-upload=false 下 before-upload 不触发，须在 on-change 拦截） */
-const onFileAdd = (file: UploadFile, files: UploadUserFile[]) => {
-  if (file.status !== 'ready' || !file.raw) return
-  const error = validateUploadFile(file.raw)
-  if (error) {
-    ElMessage.error(error)
-    fileList.value = files.filter(f => f.uid !== file.uid)
-  }
 }
 
 watch(() => props.modelValue, (open) => {

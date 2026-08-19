@@ -130,3 +130,6 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - 方向/开关类参数（如升降序）不用裸字符串（`"asc"`/`"desc"`）：DTO 与接口
   一律 Boolean 或 Integer（例：`asc=true|false`，缺省降序）；字符串值仅允许
   出现在协议解析边界一次，不得渗入 Service 比较。
+- API 出入参统一留痕走 `common/ApiLoggingFilter`：单行记录 方法/URI/入参（截断）/
+  HTTP 状态/`Result.code`/耗时；登录与改密请求体不落日志、附件二进制只记状态、
+  响应只提取 code/message 不回显原文（防 token 落盘）。

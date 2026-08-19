@@ -25,10 +25,9 @@ COPY --from=server /server/target/*.jar app.jar
 COPY --from=web /web/dist /app/static
 ENV TZ=Asia/Shanghai \
     SPRING_DATASOURCE_URL=jdbc:sqlite:/data/issueloop.db \
-    APP_UPLOAD_DIR=/data/uploads \
-    JAVA_OPTS=""
+    APP_UPLOAD_DIR=/data/uploads
 EXPOSE 8080
 VOLUME /data
 HEALTHCHECK --interval=15s --timeout=5s --retries=10 --start-period=40s \
   CMD curl -sf http://localhost:8080/api/ping >/dev/null || exit 1
-ENTRYPOINT ["sh", "-c", "java -Duser.timezone=Asia/Shanghai $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Shanghai", "-jar", "app.jar"]

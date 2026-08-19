@@ -50,7 +50,7 @@ reg() { # reg <主题> <严重程度> <整改人id> —— 登记接口为 multi
   [ "$code" = "0" ] || die "登记失败: $1 → $resp"
   echo "$resp" | jget "['data']['id']"
 }
-act() { # act <token> <id> <verb> [comment] —— 动作接口 comment 为 form 参数（附件功能的简化形态）
+do_action() { # do_action <token> <id> <verb> [comment] —— 动作接口 comment 为 form 参数（附件功能的简化形态）
   local args=(-s -m 10 -X POST "$BASE/api/issues/$2/$3" -H "Authorization: Bearer $1") resp code
   [ -n "${4:-}" ] && args+=(-H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "comment=$4")
   resp=$(curl "${args[@]}")
@@ -66,22 +66,22 @@ echo "== 生成（每个状态页签至少 2 条） =="
 A1=$(reg "A1-待整改·灭火器过期" 1 "$R1_ID");                        echo "待整改   id=$A1"
 A2=$(reg "A2-待整改·配电箱线路裸露" 3 "$R2_ID");                    echo "待整改   id=$A2"
 
-B1=$(reg "B1-整改中·应急照明故障" 2 "$R1_ID"); act "$RECTIFIER1_TOKEN" "$B1" accept "已领取";  echo "整改中   id=$B1"
-B2=$(reg "B2-整改中·护栏螺栓松动(超期)" 3 "$R1_ID"); act "$RECTIFIER1_TOKEN" "$B2" accept;    echo "整改中   id=$B2 (将置为超期)"
+B1=$(reg "B1-整改中·应急照明故障" 2 "$R1_ID"); do_action "$RECTIFIER1_TOKEN" "$B1" accept "已领取";  echo "整改中   id=$B1"
+B2=$(reg "B2-整改中·护栏螺栓松动(超期)" 3 "$R1_ID"); do_action "$RECTIFIER1_TOKEN" "$B2" accept;    echo "整改中   id=$B2 (将置为超期)"
 
 C1=$(reg "C1-待验证·安全标识褪色" 1 "$R2_ID")
-act "$RECTIFIER2_TOKEN" "$C1" accept; act "$RECTIFIER2_TOKEN" "$C1" submit "已重新张贴标识";                 echo "待验证   id=$C1"
+do_action "$RECTIFIER2_TOKEN" "$C1" accept; do_action "$RECTIFIER2_TOKEN" "$C1" submit "已重新张贴标识";                 echo "待验证   id=$C1"
 C2=$(reg "C2-退回后再提交·通道划线磨损" 2 "$R1_ID")
-act "$RECTIFIER1_TOKEN" "$C2" accept; act "$RECTIFIER1_TOKEN" "$C2" submit "已补划"
-act "$INSPECTOR_TOKEN" "$C2" reject "颜色不符合规范，请按黄色重划"; act "$RECTIFIER1_TOKEN" "$C2" submit "已按黄色规范重划"; echo "待验证   id=$C2 (含退回历史)"
+do_action "$RECTIFIER1_TOKEN" "$C2" accept; do_action "$RECTIFIER1_TOKEN" "$C2" submit "已补划"
+do_action "$INSPECTOR_TOKEN" "$C2" reject "颜色不符合规范，请按黄色重划"; do_action "$RECTIFIER1_TOKEN" "$C2" submit "已按黄色规范重划"; echo "待验证   id=$C2 (含退回历史)"
 
 E1=$(reg "E1-退回待改·货架超载堆放" 2 "$R2_ID")
-act "$RECTIFIER2_TOKEN" "$E1" accept; act "$RECTIFIER2_TOKEN" "$E1" submit "已清理"
-act "$INSPECTOR_TOKEN" "$E1" reject "角落仍有杂物，彻底清理后再提交";                        echo "整改中   id=$E1 (退回后待再整改)"
+do_action "$RECTIFIER2_TOKEN" "$E1" accept; do_action "$RECTIFIER2_TOKEN" "$E1" submit "已清理"
+do_action "$INSPECTOR_TOKEN" "$E1" reject "角落仍有杂物，彻底清理后再提交";                        echo "整改中   id=$E1 (退回后待再整改)"
 
 D1=$(reg "D1-已关闭·消防栓门损坏" 2 "$R1_ID")
-act "$RECTIFIER1_TOKEN" "$D1" accept; act "$RECTIFIER1_TOKEN" "$D1" submit "已更换门锁"; act "$INSPECTOR_TOKEN" "$D1" approve "整改到位"; echo "已关闭   id=${D1} (验证通过关闭)"
-D2=$(reg "D2-直接关单·重复登记" 1 "$R1_ID"); act "$INSPECTOR_TOKEN" "$D2" close "与既有问题重复，直接关单";  echo "已关闭   id=$D2 (检查人直接关单)"
+do_action "$RECTIFIER1_TOKEN" "$D1" accept; do_action "$RECTIFIER1_TOKEN" "$D1" submit "已更换门锁"; do_action "$INSPECTOR_TOKEN" "$D1" approve "整改到位"; echo "已关闭   id=${D1} (验证通过关闭)"
+D2=$(reg "D2-直接关单·重复登记" 1 "$R1_ID"); do_action "$INSPECTOR_TOKEN" "$D2" close "与既有问题重复，直接关单";  echo "已关闭   id=$D2 (检查人直接关单)"
 
 # 造超期数据：必须回溯整条时间链（规则见 docs/test-data-rules.md）
 # 通道：docker 部署库在命名卷 → 容器内 sqlite3；本地开发回退宿主机直连 $DB

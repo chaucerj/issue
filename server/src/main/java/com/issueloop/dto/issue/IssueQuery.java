@@ -3,7 +3,7 @@ package com.issueloop.dto.issue;
 import lombok.Data;
 
 /**
- * 列表查询条件（orderColumn 由 Service 白名单生成后传入，防注入）。
+ * 列表查询条件（sortField 为白名单键，由 Service 映射为实体列，防注入）。
  */
 @Data
 public class IssueQuery {

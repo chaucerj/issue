@@ -24,11 +24,11 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules, type UploadFile, type UploadUserFile } from 'element-plus'
+import { ElMessage, type FormInstance, type FormRules, type UploadUserFile } from 'element-plus'
 import { acceptIssue, approveIssue, closeIssue, rejectIssue, submitIssue, type ActionPayload } from '../api/issue'
 import type { ActionDialogVerb } from '../composables/useIssueActions'
 import type { IssueListItem } from '../types'
-import { UPLOAD_ACCEPT, validateUploadFile } from '../utils/upload'
+import { UPLOAD_ACCEPT, makeOnFileAdd } from '../utils/upload'
 
 const props = defineProps<{ modelValue: boolean; verb: ActionDialogVerb; issue: IssueListItem | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; success: [] }>()
@@ -63,6 +63,7 @@ const config = computed<ActionConfig>(() => {
 const formRef = ref<FormInstance>()
 const saving = ref(false)
 const fileList = ref<UploadUserFile[]>([])
+const onFileAdd = makeOnFileAdd(fileList)
 const form = reactive({ comment: '' })
 
 const rules = computed<FormRules>(() => ({
@@ -81,16 +82,6 @@ watch(() => props.modelValue, (open) => {
 const reset = () => {
   formRef.value?.resetFields()
   fileList.value = []
-}
-
-/** 客户端预检（与后端 30008 规则一致；auto-upload=false 下 before-upload 不触发，须在 on-change 拦截） */
-const onFileAdd = (file: UploadFile, files: UploadUserFile[]) => {
-  if (file.status !== 'ready' || !file.raw) return
-  const error = validateUploadFile(file.raw)
-  if (error) {
-    ElMessage.error(error)
-    fileList.value = files.filter(f => f.uid !== file.uid)
-  }
 }
 
 const save = async () => {

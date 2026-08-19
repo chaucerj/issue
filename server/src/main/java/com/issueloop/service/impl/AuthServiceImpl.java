@@ -46,11 +46,6 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void logout(Long operatorId) {
-        log.info("用户退出登录: userId={}", operatorId);
-    }
-
-    @Override
     public void changePassword(Long operatorId, ChangePasswordRequest request) {
         User user = userMapper.selectById(operatorId);
         if (user == null) {

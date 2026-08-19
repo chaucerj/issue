@@ -154,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 | `attachment.issue_id` 冗余 | 是（可由 log 推导） | 详情页"基本信息附件 = 登记日志的附件"两次查询即可，免 join；写入在同事务内，不会失配 |
 | 用户删除 | 物理删除 + 引用检查（存在关联 issue 即拒绝） | 已有引用守门，软删只会挡 username 复用，无收益 |
 | 时间写入 | 全部应用层 `MetaObjectHandler`/Service 显式写，禁 DB 默认值 | SQLite `CURRENT_TIMESTAMP` 是 UTC，与 `Asia/Shanghai` 针脚会错位 |
-| 超期可筛选 | SQL 表达式 `deadline < date('now','localtime') AND status <> 4` | TEXT ISO 日期字典序 = 时间序；放 SQL 才能参与分页前的 WHERE |
+| 超期可筛选 | SQL 表达式 `deadline < now AND status <> 4`（应用层 `LocalDateTime.now()` 参数化绑定） | TEXT ISO 日期字典序 = 时间序；放 SQL 才能参与分页前的 WHERE；精确到秒 |
 
 **枚举（`enums` 包，Style 1：int code + desc + fromCode，JSON 只回 code，前端映射文案）**
 
@@ -174,6 +174,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 - 认证失败（无/伪/过期 token）→ HTTP 401（`NotLoginException` 映射 20001）；角色不符 → HTTP 403（`NotRoleException` 映射 20002）；业务规则（非法流转、越权操作、删被引用用户、超限附件）→ HTTP 200 + `code=30xxx`（前端按 message 提示）。
 - **携带附件的接口**（登记 + 四个动作）用 `multipart/form-data`：文本字段平铺 + `files`（0..N）；纯数据接口 `application/json`。
 - 排序防注入：`sortField` 走白名单映射；升降序用布尔参数 `asc`（`true|false`，缺省降序），不用字符串方向值。
+- 出入参留痕：`common/ApiLoggingFilter` 统一打点 `/api/**`——单行记录 方法/URI/查询串/JSON 入参（500 字符截断）/HTTP 状态/`Result.code`（非 0 附 message）/耗时；登录与改密请求体不落日志、附件二进制只记状态、响应只提取 code/message 不回显原文（登录响应含 token）。
 
 ### 4.1 认证 `AuthController`
 
@@ -214,7 +215,7 @@ CREATE INDEX IF NOT EXISTS idx_attachment_issue ON attachment(issue_id);
 
 **排序白名单**（`sortField`，共 8 项，防注入）：`title`、`severity`、`status`、`deadline`、`createTime`、`modifyTime` 映射实体列；`inspectorName`/`assigneeName` 为人名列，按显示名（`real_name`，空则回退 `username`）字典序排序——相关子查询取排序键，不在列表 SQL join `sys_user`。
 
-**ErrorCode 分段**：10xxx 系统；20xxx 认证权限（20001 未登录/无效 token（NotLoginException）、20002 无角色权限（NotRoleException））；30xxx 业务（30001 用户名密码错、30002 用户名已存在、30003 用户被引用禁删、30004 非法状态流转、30005 非该问题整改人、30006 退回意见必填、30007 参数非法、30008 附件超限/类型不符、30009 问题不存在…）。
+**ErrorCode 分段**：10xxx 系统（10000 系统异常）；20xxx 认证权限（20001 未登录/无效 token（NotLoginException）、20002 无角色权限（NotRoleException）、20003 用户名或密码错误）；30xxx 业务（30002 用户名已存在、30003 用户被引用禁删、30004 非法状态流转、30005 非该问题整改人、30006 退回意见必填、30007 参数非法、30008 附件超限/类型不符、30009 问题不存在、30010 用户不存在、30011 旧密码错误、30012 附件不存在）。以 `common/ErrorCode` 枚举为准。
 
 ### 4.4 附件 `AttachmentController`
 
@@ -325,7 +326,7 @@ demo/
 | **SB4 生态兼容坐标**：必须用专用 starter——`sa-token-spring-boot4-starter ≥1.45.0`、`mybatis-plus-spring-boot4-starter ≥3.5.14`；`spring-boot-starter-web` 已更名 `webmvc` | pom 一次钉对；MP 3.5.15 在 SB4 下有自动配置失效报告（baomidou Issue #7009），引入时验证，有问题先钉 3.5.14 |
 | **Sa-Token 会话存内存**：容器/进程重启后登录态丢失，需重新登录 | demo 可接受；升级 = Sa-Token 持久化插件（sa-token-jdbc 接数据源，或 redis 插件） |
 | SQLite 单写者并发锁 | 已开 WAL + busy_timeout=5000；demo 并发量无压力。真并发场景换 PG，schema 兼容 |
-| SQLite 时间是 TEXT | 格式钉死 `yyyy-MM-dd HH:mm:ss` 全链路单一格式 + 全局时区；超期比较用 `date('now','localtime')`；跨日测试靠直接改库造数 |
+| SQLite 时间是 TEXT | 格式钉死 `yyyy-MM-dd HH:mm:ss` 全链路单一格式 + 全局时区；超期比较用应用层 `LocalDateTime.now()` 参数化（精确到秒）；跨日测试靠直接改库造数 |
 | 无 Spring Security | Sa-Token 注解 + StpInterface 已覆盖登录/角色/注销；更细粒度权限（菜单/按钮级）或 OAuth 时再评估，路由层已隔离在 `security/` 包 |
 | 排序字段拼接 SQL 注入面 | 白名单 map + order 仅 `asc/desc`，接口测试覆盖 |
 | 用户名/真实名在列表 join 两次 | 数据量小可忽略；若变大改快照列（写穿） |
